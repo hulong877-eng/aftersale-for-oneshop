@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>订单详情 · 买家端</title>
+<link rel="stylesheet" href="style.css?v=20261204f">
+</head>
+<body>
+<div id="appHeader"></div>
+<div id="toast"></div>
+<div class="container">
+  <div class="card">
+    <div class="page-title">
+      <a href="orders.html">‹ 返回</a>
+      <h2>订单详情</h2>
+      <span class="mono hint" id="orderIdText"></span>
+    </div>
+    <div class="kv" id="orderKv"></div>
+    <div class="actions" id="orderActions"></div>
+  </div>
+</div>
+<script src="api.js?v=20261204c"></script>
+<script>
+const ORDER_ID = new URLSearchParams(location.search).get("order_id") || "";
+const session = loadSession("aftersale_buyer");
+const TOKEN = session && session.token;
+
+function guard() {
+  if (!TOKEN) { location.replace("orders.html"); return false; }
+  return true;
+}
+
+function load() {
+  if (!guard()) return;  renderShell({
+    role: "buyer", user: session.id || "", roleLabel: "买家",
+    logoutKey: "aftersale_buyer", logoutHref: "orders.html",
+  });
+  document.getElementById("orderIdText").textContent = ORDER_ID;
+  api("/buyer/orders", "GET", null, TOKEN)
+    .then((d) => {
+      const o = d.items.find((x) => x.order_id === ORDER_ID);
+      if (!o) { document.getElementById("orderKv").innerHTML = '<div class="empty">订单不存在或不属于当前买家</div>'; return; }
+      const fs = { UNSHIPPED: "待发货（未发货）", SHIPPED: "已发货在途", DELIVERED: "已签收" }[
+        o.fulfillment_status || (o.status === "PAID" ? "UNSHIPPED" : (o.sign_time ? "DELIVERED" : "SHIPPED"))
+      ] || o.status;
+      document.getElementById("orderKv").innerHTML = `
+        <b>商品</b><span>${esc(o.sku_name || "-")} <span class="mono hint">${esc(o.sku_id || "")}</span></span>
+        <b>实付金额</b><span>¥${fmtMoney(o.paid_amount)}</span>
+        <b>订单状态</b><span>${esc(fs)}</span>
+        <b>下单时间</b><span>${fmtTime(o.created_at)}</span>
+        <b>签收时间</b><span>${o.sign_time ? fmtTime(o.sign_time) : "-"}</span>
+        <b>物流单号</b><span class="mono">${esc(o.logistics_no || "-")}</span>
+        ${o.aftersale ? `<b>售后单</b><span>${statusBadge(o.aftersale.status)}</span>` : ""}`;
+      const as = o.aftersale;
+      document.getElementById("orderActions").innerHTML = as
+        ? `<a href="aftersale.html?ticket_id=${encodeURIComponent(as.ticket_id)}"><button>查看售后进度</button></a>`
+        : `<a href="apply.html?order_id=${encodeURIComponent(o.order_id)}"><button>申请售后</button></a>`;
+    })
+    .catch((e) => toast(e.message, true));
+}
+
+enumsReady().then(load);
+</script>
+</body>
+</html>

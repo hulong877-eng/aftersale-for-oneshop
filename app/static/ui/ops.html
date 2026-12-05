@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>售后系统 · 运营后台</title>
+<link rel="stylesheet" href="style.css?v=20261204f">
+</head>
+<body>
+<div id="appHeader"></div>
+<div id="toast"></div>
+<div class="container">
+
+  <div class="auth-wrap">
+  <div class="card auth-card" id="loginCard">
+    <h1>运营后台登录</h1>
+    <p class="sub">固定 ADMIN 角色：熔断开关 / 风险画像 / 资金对账</p>
+    <div class="row">
+      <div class="field"><label>工号</label><input id="staffName" value="admin_01" class="w200"></div>
+      <button onclick="login()">登录</button>
+      <span class="hint">运营后台固定 ADMIN 角色（可操作熔断/风控/财务）；客服请到「客服工作台」</span>
+    </div>
+  </div>
+  </div>
+
+  <div class="card hidden" id="circuitCard">
+    <h2>多级熔断开关 <span class="hint">（资损应急：等级 2 关闭自动赔付 / 等级 3 拒绝新单）</span></h2>
+    <div class="row">
+      <button class="ghost" onclick="setCircuit(0)">0 · 正常</button>
+      <button class="ghost" onclick="setCircuit(1)">1 · 预警</button>
+      <button class="ghost warn-text" onclick="setCircuit(2)">2 · 关闭自动赔付</button>
+      <button class="danger" onclick="setCircuit(3)">3 · 紧急熔断</button>
+      <span>当前等级：<b id="circuitLevel" class="fs18">-</b></span>
+    </div>
+  </div>
+
+  <div class="card hidden" id="riskCard">
+    <h2>用户风险画像</h2>
+    <div class="row">
+      <input id="riskBuyer" placeholder="买家 ID，如 buyer_1" class="w220">
+      <button onclick="loadRisk()">查询</button>
+      <button class="ghost" onclick="markRisk('blacklist')">拉黑</button>
+      <button class="ghost" onclick="markRisk('wool_attack')">标记薅羊毛</button>
+      <button class="ghost" onclick="markRisk('whitelist')">豁免</button>
+    </div>
+    <div class="kv mt10" id="riskKv"></div>
+  </div>
+
+  <div class="card hidden" id="finCard">
+    <h2>资金对账报告 <span class="hint">（悬单 / 超时未回调，对账任务自动收敛）</span></h2>
+    <div class="row">
+      <button onclick="loadReconcile()">刷新</button>
+      <span class="hint" id="finSummary"></span>
+    </div>
+    <div id="finTables" class="mt10"></div>
+  </div>
+
+</div>
+<script src="api.js?v=20261204c"></script>
+<script>
+let TOKEN = null, ROLE = null;
+renderShell({ role: "ADMIN", user: null });
+
+function login() {
+  const name = document.getElementById("staffName").value.trim();
+  ROLE = "ADMIN";  // 运营后台固定 ADMIN（角色由页面决定，不由客户端下拉自选）
+  api("/auth/dev/staff-token", "POST", { username: name })  // 角色由服务端账号表/白名单决定
+    .then((d) => {
+      TOKEN = d.access_token;
+      saveSession("aftersale_staff_ADMIN", { name, role: ROLE, token: TOKEN });
+      document.getElementById("loginCard").style.display = "none";
+      document.getElementById("circuitCard").style.display = "block";
+      document.getElementById("riskCard").style.display = "block";
+      document.getElementById("finCard").style.display = "block";
+      loadCircuit();
+      loadReconcile();
+      renderShell({
+        role: "ADMIN", user: name, roleLabel: "运营",
+        logoutKey: "aftersale_staff_ADMIN", logoutHref: "ops.html",
+      });
+      toast("登录成功（" + name + " / " + ROLE + "）");
+    })
+    .catch((e) => toast(e.message, true));
+}
+
+// 会话恢复：跨页导航不掉线
+(function restore() {
+  const s = loadSession("aftersale_staff_ADMIN");
+  if (s && s.token && s.role === "ADMIN") {  // 只恢复本页面角色的会话（跨角色不串用）
+    TOKEN = s.token; ROLE = "ADMIN";
+    document.getElementById("staffName").value = s.name || "";
+    document.getElementById("loginCard").style.display = "none";
+    document.getElementById("circuitCard").style.display = "block";
+    document.getElementById("riskCard").style.display = "block";
+    document.getElementById("finCard").style.display = "block";
+    loadCircuit();
+    loadReconcile();
+    renderShell({
+      role: "ADMIN", user: s.name, roleLabel: "运营",
+      logoutKey: "aftersale_staff_ADMIN", logoutHref: "ops.html",
+    });
+  }
+})();
+
+function loadCircuit() {
+  api("/admin/config", "GET", null, TOKEN)
+    .then((d) => (document.getElementById("circuitLevel").textContent = d.circuit_level))
+    .catch((e) => toast(e.message, true));
+}
+
+function setCircuit(level) {
+  api("/admin/config", "PUT", { circuit_level: level }, TOKEN)
+    .then((d) => {
+      document.getElementById("circuitLevel").textContent = d.circuit_level;
+      toast("熔断等级已切换为 " + d.circuit_level);
+    })
+    .catch((e) => toast(e.message, true));
+}
+
+function loadRisk() {
+  const id = document.getElementById("riskBuyer").value.trim();
+  if (!id) return toast("请输入买家 ID", true);
+  api(`/risk/users/${id}`, "GET", null, TOKEN)
+    .then((r) => {
+      document.getElementById("riskKv").innerHTML = `
+        <b>买家</b><span class="mono">${esc(r.buyer_id)}</span>
+        <b>风险等级</b><span>${riskBadge(r.risk_level)}</span>
+        <b>标签</b><span>${(r.tags || []).map(esc).join("、") || "无"}</span>
+        <b>历史工单数</b><span>${r.total_appeal_count}</span>
+        <b>累计赔付</b><span>¥${fmtMoney(r.total_payout)}</span>
+        <b>今日赔付</b><span>¥${fmtMoney(r.today_payout)}</span>
+        <b>备注</b><span>${esc(r.remark || "-")}</span>`;
+      window._riskId = id;
+    })
+    .catch((e) => toast(e.message, true));
+}
+
+function markRisk(action) {
+  const id = window._riskId;
+  if (!id) return toast("先查询买家", true);
+  api(`/risk/users/${id}/mark`, "POST", { action, note: "运营台操作" }, TOKEN)
+    .then(() => { toast("已执行：" + action); loadRisk(); })
+    .catch((e) => toast(e.message, true));
+}
+
+function loadReconcile() {
+  api("/finance/reconcile", "GET", null, TOKEN)
+    .then((d) => {
+      const sus = d.suspend_tickets || [], over = d.overdue_funding || [];
+      document.getElementById("finSummary").textContent = `资金悬单 ${sus.length} 笔 · 超时未回调 ${over.length} 笔`;
+      const mk = (rows, label) => rows.length
+        ? `<h2 class="mt8">${label}（${rows.length}）</h2><table><tr><th>工单号</th><th>金额</th><th>更新时间</th></tr>` +
+          rows.map((t) => `<tr><td class="mono">${esc(t.ticket_id)}</td><td>¥${fmtMoney(t.amount)}</td><td>${fmtTime(t.updated_at)}</td></tr>`).join("") + "</table>"
+        : `<h2 class="mt8">${label}（0）</h2><div class="empty">无异常 🎉</div>`;
+      document.getElementById("finTables").innerHTML = mk(sus, "资金悬单（出款失败，人工介入）") + mk(over, "超时未回调（对账任务将主动收敛）");
+    })
+    .catch((e) => toast(e.message, true));
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>我的订单 · 买家端</title>
+<link rel="stylesheet" href="style.css?v=20261204f">
+</head>
+<body>
+<div id="appHeader"></div>
+<div id="toast"></div>
+
+<div class="container">
+  <!-- 登录 / 注册 -->
+  <div class="auth-wrap" id="authWrap">
+    <div class="card auth-card">
+      <h1>买家登录</h1>
+      <p class="sub">登录后可查看订单并自助申请售后</p>
+
+      <div class="auth-tabs">
+        <button class="auth-tab active" id="tabLogin" onclick="switchTab('login')">登录</button>
+        <button class="auth-tab" id="tabRegister" onclick="switchTab('register')">注册</button>
+      </div>
+
+      <form class="auth-form" id="loginForm" onsubmit="login(); return false;">
+        <div class="field">
+          <label>买家 ID</label>
+          <input id="loginBuyerId" placeholder="例如 buyer_1" autocomplete="username">
+        </div>
+        <div class="field">
+          <label>密码</label>
+          <input id="loginPassword" type="password" placeholder="至少 6 位" autocomplete="current-password">
+        </div>
+        <button type="submit" class="mt6">登录</button>
+        <div class="auth-switch">还没有账号？<a href="javascript:void(0)" onclick="switchTab('register')">立即注册</a></div>
+      </form>
+
+      <form class="auth-form hidden" id="registerForm" onsubmit="register(); return false;">
+        <div class="field">
+          <label>买家 ID</label>
+          <input id="regBuyerId" placeholder="3-32 位，例如 coco_buyer" autocomplete="username">
+        </div>
+        <div class="field">
+          <label>密码</label>
+          <input id="regPassword" type="password" placeholder="至少 6 位" autocomplete="new-password">
+        </div>
+        <div class="field">
+          <label>确认密码</label>
+          <input id="regPassword2" type="password" placeholder="再输一次" autocomplete="new-password">
+        </div>
+        <button type="submit" class="mt6">注册并登录</button>
+        <div class="auth-switch">已有账号？<a href="javascript:void(0)" onclick="switchTab('login')">去登录</a></div>
+      </form>
+
+      <div class="auth-foot">
+        演示快捷入口：<a href="javascript:void(0)" onclick="devLogin()">种子账号免密登录</a>
+        （buyer_1 正常 / buyer_2 / buyer_3 黑名单）
+      </div>
+    </div>
+  </div>
+
+  <!-- 订单 -->
+  <div id="orderSection" class="hidden">
+    <div class="page-head">
+      <h1>我的订单</h1>
+      <span class="sub" id="buyerHint"></span>
+      <a class="ml-auto" href="aftersales.html">售后记录 ›</a>
+    </div>
+    <div id="orderList"></div>
+  </div>
+</div>
+
+<script src="api.js?v=20261204c"></script>
+<script>
+let TOKEN = null, BUYER = null;
+
+function switchTab(which) {
+  const isLogin = which === "login";
+  document.getElementById("loginForm").classList.toggle("hidden", !isLogin);
+  document.getElementById("registerForm").classList.toggle("hidden", isLogin);
+  document.getElementById("tabLogin").classList.toggle("active", isLogin);
+  document.getElementById("tabRegister").classList.toggle("active", !isLogin);
+}
+
+function enterApp() {
+  document.getElementById("authWrap").classList.add("hidden");
+  document.getElementById("orderSection").classList.remove("hidden");
+  document.getElementById("buyerHint").textContent = "当前买家：" + BUYER;
+  renderShell({
+    role: "buyer", user: BUYER, roleLabel: "买家",
+    logoutKey: "aftersale_buyer", logoutHref: "orders.html",
+  });
+  enumsReady().then(loadOrders);
+}
+
+function login() {
+  const id = document.getElementById("loginBuyerId").value.trim();
+  const pw = document.getElementById("loginPassword").value;
+  if (!id || !pw) return toast("请输入买家 ID 和密码", true);
+  api("/auth/buyer/login", "POST", { buyer_id: id, password: pw })
+    .then((d) => {
+      TOKEN = d.access_token; BUYER = id;
+      saveSession("aftersale_buyer", { id, token: TOKEN });
+      enterApp();
+      toast("登录成功（" + id + "）");
+    })
+    .catch((e) => toast(e.message, true));
+}
+
+function register() {
+  const id = document.getElementById("regBuyerId").value.trim();
+  const pw = document.getElementById("regPassword").value;
+  const pw2 = document.getElementById("regPassword2").value;
+  if (id.length < 3) return toast("买家 ID 至少 3 位", true);
+  if (pw.length < 6) return toast("密码至少 6 位", true);
+  if (pw !== pw2) return toast("两次输入的密码不一致", true);
+  api("/auth/buyer/register", "POST", { buyer_id: id, password: pw })
+    .then((d) => {
+      TOKEN = d.access_token; BUYER = id;
+      saveSession("aftersale_buyer", { id, token: TOKEN });
+      enterApp();
+      toast("注册成功，已登录");
+    })
+    .catch((e) => toast(e.message, true));
+}
+
+function devLogin() {
+  const id = (document.getElementById("loginBuyerId").value.trim() || "buyer_1");
+  api("/auth/dev/buyer-token", "POST", { buyer_id: id })
+    .then((d) => {
+      TOKEN = d.access_token; BUYER = id;
+      saveSession("aftersale_buyer", { id, token: TOKEN });
+      enterApp();
+      toast("登录成功（" + id + "）");
+    })
+    .catch((e) => toast(e.message, true));
+}
+
+function loadOrders() {
+  const box = document.getElementById("orderList");
+  uiLoading(box);
+  api("/buyer/orders", "GET", null, TOKEN)
+    .then((d) => {
+      if (!d.items.length) {
+        uiEmpty(box, "还没有订单，先去下一单吧");
+        return;
+      }
+      box.innerHTML = d.items.map((o) => {
+        const fs = { UNSHIPPED: "待发货", SHIPPED: "已发货", DELIVERED: "已签收" }[
+          o.fulfillment_status || (o.status === "PAID" ? "UNSHIPPED" : (o.sign_time ? "DELIVERED" : "SHIPPED"))
+        ] || o.status;
+        const as = o.aftersale;
+        return `<div class="list-item">
+          <div class="head">
+            <span class="mono">${esc(o.order_id)}</span>
+            <span class="pill">${esc(fs)}</span>
+          </div>
+          <div class="body">
+            <div class="thumb">📦</div>
+            <div class="flex-1">
+              <div class="title">${esc(o.sku_name || "商品")}</div>
+              <div class="meta">实付 ¥${fmtMoney(o.paid_amount)} · 下单 ${fmtTime(o.created_at)}</div>
+              ${as ? `<div class="meta">售后进度：${statusBadge(as.status)}</div>` : ""}
+            </div>
+          </div>
+          <div class="actions">
+            <a href="order.html?order_id=${encodeURIComponent(o.order_id)}"><button class="ghost small">订单详情</button></a>
+            ${as
+              ? `<a href="aftersale.html?ticket_id=${encodeURIComponent(as.ticket_id)}"><button class="small">查看售后</button></a>`
+              : `<a href="apply.html?order_id=${encodeURIComponent(o.order_id)}"><button class="small">申请售后</button></a>`}
+          </div>
+        </div>`;
+      }).join("");
+    })
+    .catch((e) => uiError(box, e.message, loadOrders));
+}
+
+(function restore() {
+  const s = loadSession("aftersale_buyer");
+  if (s && s.token) {
+    TOKEN = s.token; BUYER = s.id;
+    enterApp();
+  } else {
+    renderShell({ role: "buyer", user: null, roleLabel: "买家" });
+  }
+})();
+</script>
+</body>
+</html>

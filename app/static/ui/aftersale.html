@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>售后详情 · 买家端</title>
+<link rel="stylesheet" href="style.css?v=20261204f">
+</head>
+<body>
+<div id="appHeader"></div>
+<div id="toast"></div>
+<div class="container">
+
+  <div class="card">
+    <div class="page-title">
+      <a href="aftersales.html">‹ 返回</a>
+      <h2 id="title">售后详情</h2>
+      <span class="ml-auto" id="statusBox"></span>
+    </div>
+    <div class="kv" id="kv"></div>
+    <div class="actions" id="actions"></div>
+  </div>
+
+  <div class="card" id="progressCard">
+    <h2>处理进度</h2>
+    <div class="timeline" id="timeline"></div>
+  </div>
+
+  <div class="card hidden" id="returnCard">
+    <h2>退货履约</h2>
+    <div class="kv" id="returnKv"></div>
+    <div class="row mt8" id="returnForm">
+      <input id="retCarrier" placeholder="快递公司（如 顺丰）" class="w170">
+      <input id="retTracking" placeholder="快递单号" class="w220">
+      <button class="small" onclick="submitTracking()">回填寄回单号</button>
+    </div>
+  </div>
+
+  <div class="card" id="evidenceCard">
+    <h2>举证材料</h2>
+    <div id="evidences"></div>
+    <div class="row mt10">
+      <input id="newEvContent" placeholder="补充说明" class="flex-1">
+      <input id="newEvUrl" placeholder="附件 URL（可选）" class="w260">
+      <button class="small ghost" onclick="addEvidence()">补充证据</button>
+    </div>
+  </div>
+
+  <div class="card hidden" id="appealCard">
+    <h2>对结果不满意？</h2>
+    <div class="row">
+      <input id="appealReason" placeholder="申诉理由" class="flex-1">
+      <button class="small" onclick="appeal()">提交申诉</button>
+    </div>
+  </div>
+
+</div>
+<script src="api.js?v=20261204c"></script>
+<script>
+const TICKET_ID = new URLSearchParams(location.search).get("ticket_id") || "";
+const session = loadSession("aftersale_buyer");
+const TOKEN = session && session.token;
+let TIMER = null;
+if (session && session.token) {
+  renderShell({
+    role: "buyer", user: session.id || "", roleLabel: "买家",
+    logoutKey: "aftersale_buyer", logoutHref: "orders.html",
+  });
+}
+
+const STATUS_TEXT = () => STATUS_NAMES;
+
+function render(t) {
+  document.getElementById("title").textContent = "售后 " + t.ticket_id;
+  document.getElementById("statusBox").innerHTML = statusBadge(t.status) + " " + riskBadge(t.risk_level);
+  const as = t.after_sale;
+  document.getElementById("kv").innerHTML = `
+    <b>订单</b><span class="mono">${esc(t.order_id)}</span>
+    <b>售后类型</b><span>${as ? (AFTER_SALE_TYPES[as.type] || as.type) : "-"}${as ? (as.goods_received ? " · 已收到货" : " · 未收到货") : ""}</span>
+    <b>售后原因</b><span>${as ? `${REASON_GROUPS[as.fault_party] || ""} · ${esc(as.reason_label || as.reason)}` : "-"}</span>
+    <b>退款金额</b><span>¥${fmtMoney(t.claim_amount)}</span>
+    <b>审批金额</b><span>¥${fmtMoney(t.approve_amount)}</span>
+    ${as ? `<b>退回方式</b><span>${esc(as.refund_channel)}</span>` : ""}
+    <b>裁决结论</b><span>${VERDICT_NAMES[t.verdict_solution] || t.verdict_solution || "（处理中）"}</span>
+    ${t.verdict_note ? `<b>裁决说明</b><span>${esc(t.verdict_note)}</span>` : ""}
+    ${t.freight_bear ? `<b>运费承担</b><span>${FREIGHT_NAMES[t.freight_bear] || t.freight_bear}</span>` : ""}
+    ${t.fund_flow_id ? `<b>退款流水</b><span class="mono">${esc(t.fund_flow_id)}</span>` : ""}
+    <b>申请时间</b><span>${fmtTime(t.created_at)}</span>
+    ${t.closed_at ? `<b>结案时间</b><span>${fmtTime(t.closed_at)}</span>` : ""}`;
+
+  // 退货履约
+  const r = t.return_shipment;
+  const rc = document.getElementById("returnCard");
+  if (r) {
+    rc.style.display = "block";
+    const label = { PENDING: "待寄回", SHIPPED: "已寄出，等待仓库签收", RECEIVED: "已签收，退款处理中", REJECTED: "签收未通过" }[r.status] || r.status;
+    document.getElementById("returnKv").innerHTML = `
+      <b>状态</b><span class="badge INIT">${esc(label)}</span>
+      ${r.tracking_no ? `<b>寄回单号</b><span class="mono">${esc(r.carrier || "")} ${esc(r.tracking_no)}</span>` : ""}
+      ${r.check_note ? `<b>核验备注</b><span>${esc(r.check_note)}</span>` : ""}`;
+    document.getElementById("returnForm").style.display =
+      (r.status === "PENDING" || r.status === "SHIPPED") ? "flex" : "none";
+    if (r.carrier) document.getElementById("retCarrier").value = r.carrier;
+    if (r.tracking_no) document.getElementById("retTracking").value = r.tracking_no;
+  } else {
+    rc.style.display = "none";
+  }
+
+  // 可用动作：关闭后仅可申诉
+  const closed = t.status === "SUCCESS_CLOSED" || t.status === "REJECTED_CLOSED";
+  document.getElementById("appealCard").style.display = closed ? "block" : "none";
+  document.getElementById("actions").innerHTML = `
+    <a href="order.html?order_id=${encodeURIComponent(t.order_id)}"><button class="ghost small">查看订单</button></a>
+    <button class="ghost small" onclick="refresh()">刷新进度</button>`;
+}
+
+function renderTimeline(t) {
+  api(`/buyer/tickets/${t.ticket_id}/evidences`, "GET", null, TOKEN)
+    .then((evs) => {
+      document.getElementById("evidences").innerHTML = (evs || []).length
+        ? evs.map((e) => `<div class="list-item pad10">
+            <div class="head"><span class="badge INIT">#${e.seq_no} ${esc(e.type)}</span><span class="hint">${fmtTime(e.created_at)}</span></div>
+            <div class="mt6">${esc(e.content)}</div>
+            ${(e.file_urls || []).map((u) => safeUrl(u) ? `<a href="${esc(u)}" target="_blank" class="mono">${esc(u)}</a>` : `<span class="hint">[非 http(s) 链接已拦截]</span>`).join("<br>")}
+          </div>`).join("")
+        : '<div class="empty">无证据</div>';
+    })
+    .catch(() => {});
+}
+
+function refresh() {
+  api(`/buyer/tickets/${TICKET_ID}`, "GET", null, TOKEN)
+    .then((t) => { render(t); renderSteps(t); renderTimeline(t); })
+    .catch((e) => toast(e.message, true));
+}
+
+/* 进度：按状态给一条给买家看的时间线（语义化，而不是展示内部审计） */
+function renderSteps(t) {
+  const s = t.status;
+  const order = [
+    ["已提交申请", true],
+    ["信息核验", !["INIT"].includes(s)],
+    ["平台判定", ["PENDING_REVIEW", "EXPERT_REVIEW", "FUNDING", "SUCCESS_CLOSED", "REJECTED_CLOSED", "RETURN_PENDING", "FUND_FAILED"].includes(s)],
+    [t.after_sale && t.after_sale.type === "RETURN_REFUND" ? "退货履约" : "退款处理", ["RETURN_PENDING", "FUNDING", "SUCCESS_CLOSED"].includes(s)],
+    ["退款到账", s === "SUCCESS_CLOSED"],
+  ];
+  document.getElementById("timeline").innerHTML = order.map(([label, done]) => `
+    <div class="item"><b>${done ? "✅" : "⏳"}</b> ${esc(label)}</div>`).join("");
+}
+
+function submitTracking() {
+  const carrier = document.getElementById("retCarrier").value.trim();
+  const tracking = document.getElementById("retTracking").value.trim();
+  if (!carrier || !tracking) return toast("请填写快递公司与单号", true);
+  api(`/buyer/tickets/${TICKET_ID}/return-shipment`, "POST", { carrier, tracking_no: tracking }, TOKEN)
+    .then(() => { toast("寄回单号已提交"); refresh(); })
+    .catch((e) => toast(e.message, true));
+}
+
+function addEvidence() {
+  const content = document.getElementById("newEvContent").value.trim();
+  const url = document.getElementById("newEvUrl").value.trim();
+  if (!content) return toast("请填写补充说明", true);
+  api(`/buyer/tickets/${TICKET_ID}/evidences`, "POST",
+      { evidence: [{ type: url ? "IMAGE" : "TEXT", content, file_urls: url ? [url] : [] }] }, TOKEN)
+    .then(() => { toast("证据已提交，客服会重新查看"); document.getElementById("newEvContent").value = ""; document.getElementById("newEvUrl").value = ""; refresh(); })
+    .catch((e) => toast(e.message, true));
+}
+
+function appeal() {
+  const reason = document.getElementById("appealReason").value.trim();
+  if (!reason) return toast("请填写申诉理由", true);
+  api(`/buyer/tickets/${TICKET_ID}/appeals`, "POST", { reason }, TOKEN)
+    .then(() => { toast("申诉已提交"); refresh(); })
+    .catch((e) => toast(e.message, true));
+}
+
+(function init() {
+  if (!TOKEN) { location.replace("orders.html"); return; }
+  if (!TICKET_ID) { location.replace("aftersales.html"); return; }
+  enumsReady().then(() => {
+    refresh();
+    TIMER = setInterval(refresh, 5000);
+  });
+})();
+window.addEventListener("beforeunload", () => TIMER && clearInterval(TIMER));
+</script>
+</body>
+</html>

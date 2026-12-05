@@ -1,0 +1,415 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>售后系统 · 客服工作台</title>
+<link rel="stylesheet" href="style.css?v=20261204d">
+</head>
+<body>
+<div id="appHeader"></div>
+<div id="toast"></div>
+<div class="container">
+
+  <div class="auth-wrap">
+  <div class="card auth-card" id="loginCard">
+    <h1>客服登录</h1>
+    <p class="sub">演示环境使用工号快捷登录；登录后只能看到分配给自己的工单</p>
+    <div class="row">
+      <div class="field"><label>工号</label><input id="staffName" value="cs_01" class="w160"></div>
+      <button onclick="login()">登录</button>
+      <span class="hint">客服工作台固定 CS 角色；CS 只能看到分配给自己的工单（风控/运营请到「运营后台」）</span>
+    </div>
+  </div>
+  </div>
+
+  <div class="split">
+  <div class="card hidden queue-panel" id="todoCard">
+    <h2>待复核队列 <span class="hint">（每 3 秒刷新 · 只有待复核/专家队列的工单需要人工裁决）</span></h2>
+    <div class="row">
+      <div class="field"><label>状态</label>
+        <select id="todoStatus" onchange="loadTodos(null)" class="w190">
+          <option value="" selected>全部（待复核 + 专家）</option>
+          <option value="PENDING_REVIEW">待人工复核</option>
+          <option value="EXPERT_REVIEW">专家复核中</option>
+        </select>
+      </div>
+      <div class="field"><label>风险筛选</label>
+        <select id="todoRisk" onchange="loadTodos(null)" class="w130">
+          <option value="">全部</option>
+          <option>LOW</option><option>MEDIUM</option><option>HIGH</option><option>BLOCK</option>
+        </select>
+      </div>
+    </div>
+    <div id="todoList"></div>
+  </div>
+
+  <!-- ===== 工单卷宗工作台：五块 ===== -->
+  <div id="workbench" class="hidden">
+
+    <!-- 区块1：工单头部卡片 -->
+    <div class="card" id="headCard">
+      <h2 id="detailTitle">工单卷宗</h2>
+      <div id="headKv" class="kv"></div>
+      <div class="row mt8" id="headTags"></div>
+    </div>
+
+    <!-- 区块2：订单 & 系统快照（只读权威卷宗） -->
+    <div class="card">
+      <h2>订单 & 系统快照 <span class="hint">（系统同步，裁决优先采信；客服不可修改）</span></h2>
+      <div id="orderKv" class="kv"></div>
+    </div>
+
+    <!-- 区块3：用户诉求 + 证据 -->
+    <div class="card">
+      <h2>用户诉求 & 证据 <span class="hint">（用户填写；证据只增不改）</span></h2>
+      <div id="requestKv" class="kv"></div>
+      <h2 class="mt14">证据材料</h2>
+      <div id="detailEvidence"></div>
+    </div>
+
+    <!-- 区块4：Agent 取证（仅 COMPLEX） -->
+    <div class="card hidden" id="agentCard">
+      <h2>🤖 Agent 取证 & 推荐意见 <span class="hint">（仅复杂纠纷单；建议仅作参考，最终由人工裁决）</span></h2>
+      <div id="agentKv" class="kv"></div>
+      <div class="row mt10">
+        <div class="flex-1 minw320">
+          <h2>Agent / LLM 原始输出</h2>
+          <pre class="json" id="llmBox">-</pre>
+        </div>
+        <div class="flex-1 minw320">
+          <h2>风控规则命中</h2>
+          <pre class="json" id="ruleBox">-</pre>
+        </div>
+      </div>
+    </div>
+
+    <!-- 区块4.5：退货履约（仅 RETURN_PENDING） -->
+    <div class="card hidden" id="returnCard">
+      <h2>📦 退货履约 <span class="hint">（寄回单号 / 签收核验：通过才进入打款）</span></h2>
+      <div class="kv" id="returnKv"></div>
+      <div class="row mt10">
+        <button onclick="returnCheck(true)">✅ 签收通过，进入退款</button>
+        <button class="ghost" onclick="returnCheck(false)">❌ 拒收（退回重判）</button>
+      </div>
+    </div>
+
+    <!-- 区块5：裁决操作区（唯一可交互） -->
+    <div class="card" id="verdictCard">
+      <h2>⚖️ 裁决操作 <span class="hint">（唯一可交互区：选择裁决方案 + 理由 + 运费承担方 → 生成裁决快照包）</span></h2>
+      <div class="row">
+        <div class="field minw220"><label>裁决方案 verdict_solution</label>
+          <select id="verdictSolution" onchange="syncVerdictForm()"></select>
+        </div>
+        <div class="field"><label>赔付金额（同意退款类时）</label>
+          <input id="verdictAmount" type="number" step="0.01" class="w140">
+        </div>
+        <div class="field minw170"><label>运费承担方 freight_bear</label>
+          <select id="freightBear" class="w170">
+            <option value="">不指定</option>
+            <option value="MERCHANT">商家承担</option>
+            <option value="USER">用户承担</option>
+            <option value="NONE">不涉及</option>
+          </select>
+        </div>
+      </div>
+      <div class="field mt6"><label>裁决理由 verdict_note（会写进审计与给用户的告知）</label>
+        <textarea id="verdictNote" rows="3" placeholder="例：开箱照片可见商品磕碰，属于发货破损，同意退货退款，运费商家承担。"></textarea>
+      </div>
+      <div class="row mt10">
+        <button onclick="submitVerdict()">✅ 提交裁决</button>
+        <button class="ghost" onclick="quickVerdict('ESCALATE_LAW')">⬆️ 升级专家 / 法务</button>
+        <button class="ghost" disabled title="演示版未接入（工单驱动的跨部门任务）">🏭 待仓库核验（未接入）</button>
+        <button class="ghost" disabled title="演示版未接入（补充材料通知）">📎 待补充材料（未接入）</button>
+        <div class="field ml-auto"><label>样本打标（回流）</label>
+          <select id="labelType" class="w170">
+            <option value="">不打标</option>
+            <option value="llm_misjudge">LLM 误判</option>
+            <option value="wool_attack">薅羊毛攻击</option>
+          </select>
+        </div>
+      </div>
+      <div class="hint mt8">提交后：写入 verdict_* 字段 → 生成 ticket_verdict_bundle 裁决快照包 → 写审计 VERDICT_SUBMITTED → 状态流转 → 发事件驱动资金/通知履约。</div>
+    </div>
+
+    <!-- 底部：审计时间线 -->
+    <div class="card">
+      <h2>审计日志 <span class="hint">（全链路可回放：谁、何时、依据什么裁决）</span></h2>
+      <div class="timeline" id="auditBox"></div>
+    </div>
+
+    <div class="row mb18">
+      <button class="ghost" onclick="closeDetail()">关闭卷宗</button>
+    </div>
+  </div>
+  </div>
+
+</div>
+<script src="api.js?v=20261204d"></script>
+<script>
+let TOKEN = null, ROLE = null, POLL = null;
+
+function enterApp(name) {
+  document.getElementById("loginCard").style.display = "none";
+  document.getElementById("todoCard").style.display = "block";
+  renderShell({
+    role: "CS", user: name, roleLabel: "客服",
+    logoutKey: "aftersale_staff_CS", logoutHref: "cs.html",
+  });
+  loadTodos(null);
+  if (POLL) clearInterval(POLL);
+  POLL = setInterval(() => loadTodos(null, true), 3000);
+}
+
+function login() {
+  const name = document.getElementById("staffName").value.trim();
+  ROLE = "CS";  // 客服工作台固定 CS（角色由页面决定，不由客户端下拉自选）
+  api("/auth/dev/staff-token", "POST", { username: name })  // 角色由服务端账号表/白名单决定
+    .then((d) => {
+      TOKEN = d.access_token;
+      saveSession("aftersale_staff_CS", { name, role: ROLE, token: TOKEN });
+      enterApp(name);
+      toast("登录成功（" + name + " / " + ROLE + "）");
+    })
+    .catch((e) => toast(e.message, true));
+}
+
+// 会话恢复：跨页面导航 / 刷新不掉线
+(function restore() {
+  const s = loadSession("aftersale_staff_CS");
+  if (s && s.token && s.role === "CS") {  // 只恢复本页面角色的会话（跨角色不串用）
+    TOKEN = s.token; ROLE = "CS";
+    document.getElementById("staffName").value = s.name || "";
+    enterApp(s.name);
+  }
+})();
+if (!TOKEN) renderShell({ role: "CS", user: null });
+
+function loadTodos(cursor, silent = false) {
+  const status = document.getElementById("todoStatus").value;
+  const risk = document.getElementById("todoRisk").value;
+  const box = document.getElementById("todoList");
+  let url = `/cs/todos?limit=10` + (status ? `&status=${status}` : "") + (risk ? `&risk_level=${risk}` : "");
+  if (cursor) url += "&cursor=" + encodeURIComponent(cursor);
+  if (!silent) uiLoading(box);
+  api(url, "GET", null, TOKEN)
+    .then((d) => {
+      if (!d.items.length) { uiEmpty(box, "队列为空 🎉（低风险工单已被自动办结/模板决策）"); return; }
+      box.innerHTML = d.items.map((t) => `
+        <div class="queue-item" onclick="openDetail('${t.ticket_id}')">
+          <div class="top">
+            <span class="mono">${esc(t.ticket_id)}</span>
+            <span class="amount">¥${fmtMoney(t.claim_amount)}</span>
+          </div>
+          <div class="meta">
+            <span>订单 ${esc(t.order_id)}</span>
+            ${riskBadge(t.risk_level)}
+            <span>剩余 ${countdown(t.expire_time)}</span>
+            <span>${esc(t.assigned_cs_id || "未分配")}</span>
+          </div>
+          <div class="actions mt10" onclick="event.stopPropagation()">
+            ${!t.assigned_cs_id || ROLE !== "CS" ? `<button class="small ghost" onclick="claim('${t.ticket_id}')">领取</button>` : ""}
+            <button class="small" onclick="openDetail('${t.ticket_id}')">查看卷宗</button>
+          </div>
+        </div>`).join("");
+    })
+    .catch((e) => { if (!silent) uiError(box, e.message, () => loadTodos(null)); });
+}
+
+function claim(tid) {
+  api(`/cs/tickets/${tid}/assign`, "POST", null, TOKEN)
+    .then((d) => { toast("已领取，分配给 " + d.assigned_cs_id); loadTodos(null); })
+    .catch((e) => toast(e.message, true));
+}
+
+function openDetail(tid) {
+  // 打开卷宗时暂停队列轮询：避免重渲染把正在看的工单列表刷掉，也减少无谓请求
+  if (POLL) { clearInterval(POLL); POLL = null; }
+  api(`/cs/tickets/${tid}`, "GET", null, TOKEN)
+    .then((d) => {
+      const t = d.ticket || {};
+      const snap = d.order_snapshot || {};
+      const isReviewable = t.status === "PENDING_REVIEW" || t.status === "EXPERT_REVIEW";
+      window._detailId = tid;
+
+      document.getElementById("workbench").style.display = "block";
+      document.getElementById("detailTitle").textContent = "工单卷宗 · " + tid;
+
+      /* 区块1：头部卡片 */
+      document.getElementById("headKv").innerHTML = `
+        <b>工单编号</b><span class="mono">${esc(t.ticket_id)}</span>
+        <b>来源订单</b><span class="mono">${esc(t.order_id)}</span>
+        <b>状态</b><span>${statusBadge(t.status)} ${riskBadge(t.risk_level)}</span>
+        <b>分诊路由</b><span>${routeBadge(t.route)}</span>
+        <b>处理人</b><span>${esc(t.assigned_cs_id || "未分配")}</span>
+        <b>SLA 剩余</b><span class="mono" id="slaText">${countdown(t.expire_time)}</span>
+        <b>创建时间</b><span>${fmtTime(t.created_at)}</span>
+        <b>申诉次数</b><span>${t.appeal_count ?? 0}</span>`;
+      const tags = [];
+      if (t.route === "COMPLEX") tags.push("【复杂纠纷】");
+      if ((t.claim_amount || 0) > 100) tags.push("【大额索赔】");
+      if (t.appeal_count > 0) tags.push("【有申诉记录】");
+      (t.risk_tags || []).forEach((x) => tags.push("【" + x + "】"));
+      document.getElementById("headTags").innerHTML = tags.length
+        ? tags.map((x) => `<span class="badge HIGH">${esc(x)}</span>`).join("")
+        : '<span class="hint">无风险标签</span>';
+
+      /* 区块2：订单快照 */
+      const signTime = t.sign_time || snap.sign_time || "";  // 空值交给 fmtTime 统一渲染为 "-"
+      const manual = !!t.is_manual_logistics;
+      document.getElementById("orderKv").innerHTML = `
+        <b>商品 SKU</b><span>${esc(t.sku_name || snap.sku_name || "-")} <span class="mono">${esc(t.sku_id || snap.sku_id || "")}</span></span>
+        <b>实付金额</b><span>¥${fmtMoney(snap.paid_amount)}</span>
+        <b>下单时间</b><span>${fmtTime(t.buy_time || snap.created_at)}</span>
+        <b>签收时间</b><span>${fmtTime(signTime)} <span class="hint">（质保判断依据）</span></span>
+        <b>物流单号</b><span class="mono">${esc(t.logistics_no || snap.logistics_no || "-")}</span>
+        <b>信息来源</b><span>${manual ? '<span class="danger-text">用户自行录入，仅供参考</span>' : "系统订单同步（可信）"}</span>
+        <b>订单状态</b><span>${esc(snap.status || "-")}</span>`;
+
+      /* 区块3：用户诉求 */
+      const as = d.after_sale || null;
+      const ret = d.return_shipment || null;
+      document.getElementById("requestKv").innerHTML = `
+        <b>售后类型</b><span>${as ? (AFTER_SALE_TYPES[as.type] || as.type) : "-"}${as ? (as.goods_received ? " · 已收到货" : " · 未收到货") : ""}</span>
+        <b>售后原因</b><span>${as ? `<span class="badge ${as.fault_party === "MERCHANT" ? "HIGH" : "LOW"}">${REASON_GROUPS[as.fault_party] || as.fault_party}</span> ${esc(as.reason_label || as.reason)}` : "-"}</span>
+        ${as && as.shipping ? `<b>退货件数</b><span>${as.return_quantity} 件</span>
+        <b>寄件方式</b><span>${SHIPPING_MODES[as.shipping.mode] || as.shipping.mode}${as.shipping.pickup_window ? " · " + esc(as.shipping.pickup_window) : ""}</span>
+        <b>寄件地址</b><span>${esc(as.shipping.address)}</span>
+        <b>预估运费</b><span>¥${fmtMoney(as.shipping.freight_estimate)}${as.shipping.freight_insurance ? "（已投运费险）" : ""}</span>` : ""}
+        ${ret ? `<b>退货履约</b><span class="badge INIT">${esc({ PENDING: "待寄回", SHIPPED: "已寄出待签收", RECEIVED: "已签收", REJECTED: "拒收" }[ret.status] || ret.status)}${ret.tracking_no ? " · " + esc(ret.tracking_no) : ""}</span>` : ""}
+        <b>退款金额</b><span>¥${fmtMoney(t.claim_amount)}</span>
+        <b>标题</b><span>${esc(t.subject || "-")}</span>
+        <b>用户描述</b><span>${esc(t.user_description || "-")}</span>`;
+
+      document.getElementById("detailEvidence").innerHTML = (d.evidences || []).length
+        ? d.evidences.map((e) => `
+          <div class="card pad10 mb8">
+            <div class="row"><span class="badge INIT">#${e.seq_no} ${esc(e.type)}</span><span class="hint">${esc(e.created_by)} · ${fmtTime(e.created_at)}</span></div>
+            <div>${esc(e.content)}</div>
+            ${(e.file_urls || []).map((u) => safeUrl(u) ? `<a href="${esc(u)}" target="_blank" class="mono">${esc(u)}</a>` : `<span class="hint">[非 http(s) 链接已拦截]</span>`).join("<br>")}
+          </div>`).join("")
+        : '<div class="empty">无证据</div>';
+
+      /* 区块4：Agent 取证（仅 COMPLEX） */
+      const agent = d.agent_pack;
+      const agentCard = document.getElementById("agentCard");
+      if (agent || d.agent) {
+        agentCard.style.display = "block";
+        const logi = (agent && agent.logistics) || {};
+        const hist = (agent && agent.history) || {};
+        const kb = ((agent && agent.kb_hits) || []).map((h) => h.title || h.id || "").filter(Boolean);
+        const run = (d.agent && d.agent.run) || {};
+        const steps = (d.agent && d.agent.steps) || [];
+        const stepHtml = steps.length
+          ? steps.map((s) => `<span class="badge ${s.ok ? "SUCCESS_CLOSED" : "REJECTED_CLOSED"}">#${s.step_no} ${esc(s.tool)} · ${s.latency_ms}ms</span>`).join(" ")
+          : '<span class="hint">无步骤记录</span>';
+        document.getElementById("agentKv").innerHTML = `
+          <b>循环状态</b><span>${esc(run.status || "-")} · 步数 ${run.step_count ?? steps.length} · ${esc(run.prompt_version || "-")}</span>
+          <b>取证步骤</b><span>${stepHtml}</span>
+          <b>物流轨迹</b><span>${esc(logi.status || "-")} ${logi.stalled_hours ? "（停滞 " + logi.stalled_hours + "h）" : ""}</span>
+          <b>历史工单</b><span>同买家近 7 天 ${hist.total_7d ?? 0} 单</span>
+          <b>知识库命中</b><span>${kb.length ? kb.map(esc).join("；") : "无"}</span>
+          <b>推荐意见</b><span>${d.llm ? esc(VERDICT_NAMES[d.llm.recommend_action] || d.llm.recommend_action || "") + (d.llm.summary ? "：" + esc(d.llm.summary) : "") : "-"}</span>`;
+        document.getElementById("llmBox").textContent = d.llm ? JSON.stringify(d.llm, null, 2) : "（无）";
+        document.getElementById("ruleBox").textContent = d.rule_hits && d.rule_hits.length ? JSON.stringify(d.rule_hits, null, 2) : "[]（无规则命中 = 资损红线全部通过）";
+      } else {
+        agentCard.style.display = "none";
+      }
+
+      /* 区块5：裁决区 */
+      const solSel = document.getElementById("verdictSolution");
+      solSel.innerHTML = Object.entries(VERDICT_NAMES).map(([k, v]) => `<option value="${k}">${v}</option>`).join("");
+      solSel.value = "APPROVE_REFUND_ONLY";
+      document.getElementById("verdictAmount").value = fmtMoney(t.approve_amount || t.claim_amount || 0);
+      document.getElementById("verdictNote").value = "";
+      document.getElementById("freightBear").value = "";
+      document.getElementById("labelType").value = "";
+      syncVerdictForm(isReviewable);
+      renderReturnCard(t);
+
+      /* 审计时间线 */
+      document.getElementById("auditBox").innerHTML = (d.audit_trail || []).map((a) => `
+        <div class="item">
+          <div><b>${esc(a.action)}</b> <span class="hint">${esc(a.operator_id)}（${esc(a.operator_role)}）· ${fmtTime(a.created_at)}</span></div>
+          <div class="hint">${esc(a.from_status || "-")} → ${esc(a.to_status || "-")}${a.note ? " · " + esc(a.note) : ""}</div>
+        </div>`).join("") || '<div class="empty">无审计记录</div>';
+
+      document.getElementById("workbench").scrollIntoView({ behavior: "smooth" });
+    })
+    .catch((e) => toast(e.message, true));
+}
+
+/* 裁决方案 → 是否显示金额输入 + 是否允许提交（已关闭工单只读） */
+function syncVerdictForm(isReviewable) {
+  const sol = document.getElementById("verdictSolution").value;
+  const needAmount = ["APPROVE_REFUND_ONLY", "APPROVE_PARTIAL_REFUND", "APPROVE_RETURN_REFUND"].includes(sol);
+  const amountInput = document.getElementById("verdictAmount");
+  amountInput.disabled = !needAmount || isReviewable === false;
+  document.getElementById("verdictNote").disabled = isReviewable === false;
+  document.getElementById("freightBear").disabled = isReviewable === false;
+  document.getElementById("verdictSolution").disabled = isReviewable === false;
+  const btn = document.querySelector("#verdictCard button");
+  if (btn) btn.disabled = isReviewable === false;
+}
+
+function quickVerdict(sol) {
+  if (!window._detailId) return toast("先打开一张工单", true);
+  const note = prompt("升级原因（必填）：", "金额/风险超出客服权限，转专家复核");
+  if (!note) return;
+  const body = { verdict_solution: sol, verdict_note: note };
+  api(`/cs/tickets/${window._detailId}/verdict`, "POST", body, TOKEN)
+    .then((d) => { toast(`已${VERDICT_NAMES[sol]}，状态 ${STATUS_NAMES[d.status] || d.status}`); closeDetail(); loadTodos(null); })
+    .catch((e) => toast(e.message, true));
+}
+
+function submitVerdict() {
+  if (!window._detailId) return toast("先打开一张工单", true);
+  const sol = document.getElementById("verdictSolution").value;
+  const note = document.getElementById("verdictNote").value.trim();
+  if (!note) return toast("请填写裁决理由", true);
+  const body = { verdict_solution: sol, verdict_note: note };
+  const freight = document.getElementById("freightBear").value;
+  if (freight) body.freight_bear = freight;
+  if (["APPROVE_REFUND_ONLY", "APPROVE_PARTIAL_REFUND", "APPROVE_RETURN_REFUND"].includes(sol)) {
+    const amount = parseFloat(document.getElementById("verdictAmount").value);
+    if (!(amount > 0)) return toast("请填写赔付金额", true);
+    body.amount = amount;
+  }
+  const label = document.getElementById("labelType").value;
+  if (label) body.labels = [label];
+  api(`/cs/tickets/${window._detailId}/verdict`, "POST", body, TOKEN)
+    .then((d) => {
+      toast(`裁决完成：${VERDICT_NAMES[d.verdict_solution] || d.verdict_solution}，状态 ${STATUS_NAMES[d.status] || d.status}`);
+      closeDetail();
+      loadTodos(null);
+    })
+    .catch((e) => toast(e.message, true));
+}
+
+/* 退货履约卡片：仅 RETURN_PENDING 展示，签收通过才打款 */
+function renderReturnCard(t) {
+  const card = document.getElementById("returnCard");
+  if (t.status !== "RETURN_PENDING") { card.style.display = "none"; return; }
+  card.style.display = "block";
+  api(`/cs/tickets/${window._detailId}`, "GET", null, TOKEN).then(() => {}).catch(() => {});
+  const box = document.getElementById("returnKv");
+  box.innerHTML = `<div class="hint">等待买家寄回；签收通过后系统自动进入资金执行。</div>`;
+}
+
+function returnCheck(accepted) {
+  if (!window._detailId) return toast("先打开一张工单", true);
+  const note = prompt(accepted ? "签收备注（可选）" : "拒收原因（必填）", accepted ? "外观完好，同意退款" : "退回商品与订单不符");
+  if (!accepted && !note) return toast("拒收必须填写原因", true);
+  api(`/cs/tickets/${window._detailId}/return-check`, "POST",
+      { accepted, note }, TOKEN)
+    .then((d) => { toast(`已${accepted ? "签收通过" : "拒收"}，当前状态 ${STATUS_NAMES[d.status] || d.status}`); closeDetail(); loadTodos(null); })
+    .catch((e) => toast(e.message, true));
+}
+
+function closeDetail() {
+  document.getElementById("workbench").style.display = "none";
+  if (TOKEN && !POLL) POLL = setInterval(() => loadTodos(null, true), 3000);
+}
+</script>
+</body>
+</html>

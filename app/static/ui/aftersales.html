@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>售后记录 · 买家端</title>
+<link rel="stylesheet" href="style.css?v=20261204f">
+</head>
+<body>
+<div id="appHeader"></div>
+<div id="toast"></div>
+<div class="container">
+  <div class="card">
+    <div class="page-title">
+      <a href="orders.html">‹ 返回订单</a>
+      <h2>售后记录</h2>
+      <span class="hint ml-auto">每 5 秒刷新</span>
+    </div>
+    <div id="list"></div>
+    <div class="row center mt8">
+      <button class="ghost small" onclick="page(-1)">上一页</button>
+      <span class="hint" id="pageInfo"></span>
+      <button class="ghost small" onclick="page(1)">下一页</button>
+    </div>
+  </div>
+</div>
+<script src="api.js?v=20261204c"></script>
+<script>
+const session = loadSession("aftersale_buyer");
+const TOKEN = session && session.token;
+let CURSOR_STACK = [null], NEXT = null, TIMER = null;
+
+function load(cursor, silent) {
+  let url = "/buyer/tickets?limit=10" + (cursor ? "&cursor=" + encodeURIComponent(cursor) : "");
+  const box = document.getElementById("list");
+  if (!silent) uiLoading(box);
+  api(url, "GET", null, TOKEN)
+    .then((d) => {
+      if (!silent) NEXT = d.next_cursor;  // 静默轮询不参与分页状态机
+      if (!d.items.length) { uiEmpty(box, "还没有售后记录"); return; }
+      box.innerHTML = d.items.map((t) => `<div class="list-item">
+        <div class="head">
+          <span class="mono">${esc(t.ticket_id)}</span>
+          <span>${statusBadge(t.status)}</span>
+        </div>
+        <div class="meta">订单 ${esc(t.order_id)} · 申请 ¥${fmtMoney(t.claim_amount)} · ${fmtTime(t.created_at)}</div>
+        <div class="actions">
+          <a href="aftersale.html?ticket_id=${encodeURIComponent(t.ticket_id)}"><button class="small">查看进度</button></a>
+        </div>
+      </div>`).join("");
+      if (!silent) {
+        document.getElementById("pageInfo").textContent = "第 " + CURSOR_STACK.length + " 页";
+      }
+    })
+    .catch((e) => { if (!silent) uiError(box, e.message, () => load(CURSOR_STACK[CURSOR_STACK.length - 1], false)); else toast(e.message, true); });
+}
+
+function page(dir) {
+  if (dir > 0) {
+    if (!NEXT) return;
+    CURSOR_STACK.push(NEXT);
+    load(NEXT, false);
+  } else {
+    if (CURSOR_STACK.length <= 1) return;
+    CURSOR_STACK.pop();
+    load(CURSOR_STACK[CURSOR_STACK.length - 1], false);
+  }
+}
+
+(function init() {
+  if (!TOKEN) { location.replace("orders.html"); return; }  renderShell({
+    role: "buyer", user: session.id || "", roleLabel: "买家",
+    logoutKey: "aftersale_buyer", logoutHref: "orders.html",
+  });
+  enumsReady().then(() => load(null, false));
+  TIMER = setInterval(() => load(CURSOR_STACK[CURSOR_STACK.length - 1], true), 5000);
+})();
+window.addEventListener("beforeunload", () => TIMER && clearInterval(TIMER));
+</script>
+</body>
+</html>

@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>申请售后 · 买家端</title>
+<link rel="stylesheet" href="style.css?v=20261204f">
+</head>
+<body>
+<div id="appHeader"></div>
+<div id="toast"></div>
+<div class="container">
+  <div class="card">
+    <div class="page-title">
+      <a href="javascript:history.back()">‹ 返回</a>
+      <h2>申请售后</h2>
+      <span class="mono hint" id="orderHint"></span>
+    </div>
+
+    <div class="steps" id="steps">
+      <div class="step active" data-step="1"><span class="num">1</span>售后类型</div>
+      <div class="line"></div>
+      <div class="step" data-step="2"><span class="num">2</span>选择原因</div>
+      <div class="line"></div>
+      <div class="step" data-step="3"><span class="num">3</span>金额与凭证</div>
+    </div>
+
+    <!-- 第 1 步：类型 + 是否收到 -->
+    <div id="step1">
+      <div class="row">
+        <div class="field"><label>售后类型</label>
+          <select id="afterSaleType" onchange="syncType()" class="w200">
+            <option value="REFUND">退款（不退货）</option>
+            <option value="RETURN_REFUND">退货退款</option>
+          </select>
+        </div>
+        <div class="field"><label>商品是否已收到</label>
+          <select id="goodsReceived" onchange="syncType()" class="w150">
+            <option value="true">已收到</option>
+            <option value="false">未收到</option>
+          </select>
+        </div>
+      </div>
+      <div class="hint" id="typeHint"></div>
+    </div>
+
+    <!-- 第 2 步：原因 -->
+    <div id="step2" class="hidden">
+      <div class="field maxw420"><label>售后原因</label>
+        <select id="reasonCode" class="w100p"></select>
+      </div>
+      <div class="hint" id="reasonHint"></div>
+    </div>
+
+    <!-- 第 3 步：金额 + 凭证 + 退货方案 -->
+    <div id="step3" class="hidden">
+      <div class="row">
+        <div class="field"><label>退款金额</label><input id="refundAmount" type="number" step="0.01" class="w130"></div>
+        <div class="field"><label>退回方式</label>
+          <select id="refundChannel" class="w210">
+            <option value="ORIGINAL">原路退回（与支付方式一致）</option>
+            <option value="WECHAT">退回微信支付</option>
+            <option value="ALIPAY">退回支付宝</option>
+            <option value="BANK">退回银行卡</option>
+          </select>
+        </div>
+        <div class="field"><label>联系手机（可选）</label><input id="userContact" placeholder="13812345678" class="w170"></div>
+      </div>
+      <div class="field"><label>问题描述</label><textarea id="description" rows="2" class="w100p"></textarea></div>
+      <div class="field"><label>举证材料</label>
+        <div id="evidenceRows">
+          <div class="row mb6">
+            <select class="evType w110"><option>TEXT</option><option>IMAGE</option><option>CHAT</option><option>OTHER</option></select>
+            <input class="evContent w330" placeholder="证据内容">
+            <input class="evUrls w290" placeholder="图片 URL（IMAGE 类型）">
+          </div>
+        </div>
+        <button class="ghost small" onclick="addEvidenceRow()">+ 增加证据</button>
+      </div>
+
+      <div id="returnBlock" class="hidden dashed-top mt10 pt10">
+        <h2 class="fs15">退货信息</h2>
+        <div class="row">
+          <div class="field"><label>退货件数</label><input id="returnQuantity" type="number" min="1" step="1" value="1" class="w90"></div>
+          <div class="field"><label>寄件方式</label>
+            <select id="shippingMode" onchange="syncType()" class="w140">
+              <option value="DOOR_PICKUP">上门取件</option>
+              <option value="STATION">驿站寄件</option>
+              <option value="LOCKER">快递柜寄件</option>
+              <option value="SELF_SHIP">自行寄回</option>
+            </select>
+          </div>
+          <div class="field" id="pickupField"><label>上门时间</label><input id="pickupWindow" placeholder="2026-12-04 10:00-12:00" class="w210"></div>
+          <div class="field"><label>预估运费</label><input id="freightEstimate" type="number" step="0.01" value="0.00" class="w100"></div>
+          <div class="field"><label>运费险</label>
+            <select id="freightInsurance" class="w100"><option value="true">已投保</option><option value="false">未投保</option></select>
+          </div>
+        </div>
+        <div class="field"><label>寄件地址</label><input id="returnAddress" placeholder="省市区 + 详细地址 + 姓名电话" class="w100p"></div>
+        <label class="hint block mt8">
+          <input type="checkbox" id="agreementAccepted"> 本人同意签署《极速退款协议》《寄件用户服务协议》
+        </label>
+      </div>
+    </div>
+
+    <div class="actions">
+      <button class="ghost hidden" id="prevBtn" onclick="prevStep()">上一步</button>
+      <button id="nextBtn" onclick="nextStep()">下一步</button>
+      <button id="submitBtn" onclick="submitApply()" class="hidden">提交申请</button>
+    </div>
+  </div>
+</div>
+<script src="api.js?v=20261204c"></script>
+<script>
+const ORDER_ID = new URLSearchParams(location.search).get("order_id") || "";
+const session = loadSession("aftersale_buyer");
+const TOKEN = session && session.token;
+let STEP = 1;
+
+function md() { return document.getElementById("step" + STEP); }
+function setStep(n) {
+  // 与设计系统一致：用 .hidden 类控制显隐，不写内联 style
+  [1, 2, 3].forEach((i) => {
+    document.getElementById("step" + i).classList.toggle("hidden", i !== n);
+  });
+  document.querySelectorAll("#steps .step").forEach((el) => {
+    const i = Number(el.dataset.step);
+    el.className = "step" + (i < n ? " done" : i === n ? " active" : "");
+  });
+  document.getElementById("prevBtn").classList.toggle("hidden", n === 1);
+  document.getElementById("nextBtn").classList.toggle("hidden", n === 3);
+  document.getElementById("submitBtn").classList.toggle("hidden", n !== 3);
+  STEP = n;
+}
+
+/* 类型 × 收货状态 × 原因列表的联动（原因随「是否已收到」变化） */
+function syncType() {
+  const received = document.getElementById("goodsReceived").value === "true";
+  const typeSel = document.getElementById("afterSaleType");
+  if (!received) {
+    typeSel.value = "REFUND";
+    typeSel.options[1].disabled = true;   // 未收到货不能退货退款
+    document.getElementById("typeHint").textContent = "未收到货只能申请「退款」，退货退款需要商品已签收。";
+  } else {
+    typeSel.options[1].disabled = false;
+    document.getElementById("typeHint").textContent = "";
+  }
+  const isReturn = typeSel.value === "RETURN_REFUND";
+  document.getElementById("returnBlock").classList.toggle("hidden", !isReturn);
+  document.getElementById("pickupField").classList.toggle(
+    "hidden", document.getElementById("shippingMode").value !== "DOOR_PICKUP"
+  );
+
+  const sel = document.getElementById("reasonCode");
+  const keep = sel.value;
+  sel.innerHTML = (AFTER_SALE_REASONS || [])
+    .filter((r) => (received ? r.when_received : r.when_not_received))
+    .map((r) => `<option value="${r.code}">${REASON_GROUPS[r.group] || r.group} · ${r.label}</option>`)
+    .join("");
+  if ([...sel.options].some((o) => o.value === keep)) sel.value = keep;
+}
+
+function nextStep() {
+  if (STEP === 1) {
+    const type = document.getElementById("afterSaleType").value;
+    const received = document.getElementById("goodsReceived").value === "true";
+    if (type === "RETURN_REFUND" && !received) return toast("商品未收到，不能申请退货退款", true);
+    return setStep(2);
+  }
+  if (STEP === 2) {
+    if (!document.getElementById("reasonCode").value) return toast("请选择售后原因", true);
+    return setStep(3);
+  }
+}
+function prevStep() { if (STEP > 1) setStep(STEP - 1); }
+
+function submitApply() {
+  const btn = document.getElementById("submitBtn");
+  if (btn.disabled) return;
+  const type = document.getElementById("afterSaleType").value;
+  const received = document.getElementById("goodsReceived").value === "true";
+  const reason = document.getElementById("reasonCode").value;
+  const amount = parseFloat(document.getElementById("refundAmount").value);
+  const description = document.getElementById("description").value.trim();
+  const evidence = [...document.querySelectorAll("#evidenceRows .row")].map((r) => ({
+    type: r.querySelector(".evType").value,
+    content: r.querySelector(".evContent").value.trim(),
+    file_urls: r.querySelector(".evUrls").value.trim() ? [r.querySelector(".evUrls").value.trim()] : [],
+  })).filter((e) => e.content || e.file_urls.length);
+
+  if (!(amount > 0)) return toast("请填写退款金额", true);
+  if (!description) return toast("请填写问题描述", true);
+
+  const body = {
+    apply_no: "AP" + Date.now() + Math.floor(Math.random() * 1000),
+    order_id: ORDER_ID, after_sale_type: type, goods_received: received, reason,
+    refund_amount: amount, refund_channel: document.getElementById("refundChannel").value,
+    description, evidence,
+  };
+  const contact = document.getElementById("userContact").value.trim();
+  if (contact) body.user_contact = contact;
+
+  if (type === "RETURN_REFUND") {
+    const address = document.getElementById("returnAddress").value.trim();
+    const agreed = document.getElementById("agreementAccepted").checked;
+    const mode = document.getElementById("shippingMode").value;
+    const pickup = document.getElementById("pickupWindow").value.trim();
+    if (!address) return toast("请填写寄件地址", true);
+    if (mode === "DOOR_PICKUP" && !pickup) return toast("上门取件请选择时间段", true);
+    if (!agreed) return toast("请先签署协议", true);
+    body.return_quantity = parseInt(document.getElementById("returnQuantity").value || "1", 10);
+    body.shipment = {
+      mode, address, pickup_window: mode === "DOOR_PICKUP" ? pickup : null,
+      freight_estimate: parseFloat(document.getElementById("freightEstimate").value || "0"),
+      freight_insurance: document.getElementById("freightInsurance").value === "true",
+    };
+    body.agreement_accepted = agreed;
+  }
+
+  btn.disabled = true;
+  api("/buyer/tickets", "POST", body, TOKEN)
+    .then((d) => { location.replace("aftersale.html?ticket_id=" + encodeURIComponent(d.ticket_id)); })
+    .catch((e) => { btn.disabled = false; toast(e.message, true); });
+}
+
+(function init() {
+  if (!TOKEN) { location.replace("orders.html"); return; }  renderShell({
+    role: "buyer", user: session.id || "", roleLabel: "买家",
+    logoutKey: "aftersale_buyer", logoutHref: "orders.html",
+  });
+  document.getElementById("orderHint").textContent = ORDER_ID;
+  if (!ORDER_ID) { location.replace("orders.html"); return; }
+  enumsReady().then(() => {
+    syncType();
+    // 预填订单实付金额（真实电商默认「全退」，用户可改小）
+    api("/buyer/orders", "GET", null, TOKEN)
+      .then((d) => {
+        const o = d.items.find((x) => x.order_id === ORDER_ID);
+        if (o && !document.getElementById("refundAmount").value) {
+          document.getElementById("refundAmount").value = fmtMoney(o.paid_amount);
+        }
+      })
+      .catch(() => {});
+  });
+})();
+</script>
+</body>
+</html>
