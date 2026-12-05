@@ -1,0 +1,3455 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "aftersale_for_oneshop",
+    "version": "0.1.0"
+  },
+  "paths": {
+    "/healthz": {
+      "get": {
+        "tags": [
+          "ops"
+        ],
+        "summary": "Healthz",
+        "description": "存活探针：不依赖基础设施（进程活着即 200）",
+        "operationId": "healthz_healthz_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object",
+                  "title": "Response Healthz Healthz Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/readyz": {
+      "get": {
+        "tags": [
+          "ops"
+        ],
+        "summary": "Readyz",
+        "description": "就绪探针：真实探测 DB / Redis（MQ 缺失不阻塞就绪，事件由 outbox 兜底）",
+        "operationId": "readyz_readyz_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/meta/enums": {
+      "get": {
+        "tags": [
+          "meta",
+          "meta"
+        ],
+        "summary": "Get Enums",
+        "description": "枚举元数据（前端单一来源）：含售后申请维度的结构化选项",
+        "operationId": "get_enums_api_v1_meta_enums_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/login": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Login",
+        "description": "内部员工登录（CS/RISK/FINANCE/ADMIN）：账号在 sys_user 表",
+        "operationId": "login_api_v1_auth_login_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/buyer/register": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Buyer Register",
+        "description": "买家注册（演示期本地账号）：生产买家鉴权走用户中心，此接口仅支撑本机演示",
+        "operationId": "buyer_register_api_v1_auth_buyer_register_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BuyerRegisterRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/buyer/login": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Buyer Login",
+        "description": "买家登录（演示期本地账号）",
+        "operationId": "buyer_login_api_v1_auth_buyer_login_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BuyerPasswordLoginRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/dev/buyer-token": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Dev Buyer Token",
+        "description": "仅 dev/test 环境：直接签发买家 token（演示与联调用，生产 403）。\n\n幂等建本地账号：让 dev 登录的买家同样可被停用（吊销面统一）。",
+        "operationId": "dev_buyer_token_api_v1_auth_dev_buyer_token_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BuyerLoginRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/dev/staff-token": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Dev Staff Token",
+        "description": "仅 dev/test 环境：直接签发内部员工 token（演示与联调用，生产 403）\n\n同时幂等确保 sys_user 存在（账号状态校验依赖该表，停用后 token 立即失效）。",
+        "operationId": "dev_staff_token_api_v1_auth_dev_staff_token_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StaffLoginRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/buyer/tickets": {
+      "post": {
+        "tags": [
+          "buyer"
+        ],
+        "summary": "Create Ticket",
+        "operationId": "create_ticket_api_v1_buyer_tickets_post",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AfterSaleSubmitRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "buyer"
+        ],
+        "summary": "List Tickets",
+        "operationId": "list_tickets_api_v1_buyer_tickets_get",
+        "parameters": [
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "上一页返回的 next_cursor",
+              "title": "Cursor"
+            },
+            "description": "上一页返回的 next_cursor"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 20,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "include_archived",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "冷热分离：默认只查未归档热数据",
+              "default": false,
+              "title": "Include Archived"
+            },
+            "description": "冷热分离：默认只查未归档热数据"
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/buyer/orders": {
+      "get": {
+        "tags": [
+          "buyer"
+        ],
+        "summary": "List Orders",
+        "description": "订单列表（买家维度）+ 按订单聚合售后状态。\n\n售后入口按真实电商习惯挂在订单上，所以前端需要「订单 → 当前售后」的一跳。\n同一订单可能有多轮工单：优先展示未关闭的那张。",
+        "operationId": "list_orders_api_v1_buyer_orders_get",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/buyer/tickets/{ticket_id}": {
+      "get": {
+        "tags": [
+          "buyer"
+        ],
+        "summary": "Get Ticket",
+        "operationId": "get_ticket_api_v1_buyer_tickets__ticket_id__get",
+        "parameters": [
+          {
+            "name": "ticket_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Ticket Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/buyer/tickets/{ticket_id}/evidences": {
+      "get": {
+        "tags": [
+          "buyer"
+        ],
+        "summary": "List Evidences",
+        "operationId": "list_evidences_api_v1_buyer_tickets__ticket_id__evidences_get",
+        "parameters": [
+          {
+            "name": "ticket_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Ticket Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "buyer"
+        ],
+        "summary": "Add Evidences",
+        "operationId": "add_evidences_api_v1_buyer_tickets__ticket_id__evidences_post",
+        "parameters": [
+          {
+            "name": "ticket_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Ticket Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EvidenceAddRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/buyer/tickets/{ticket_id}/appeals": {
+      "post": {
+        "tags": [
+          "buyer"
+        ],
+        "summary": "Appeal",
+        "operationId": "appeal_api_v1_buyer_tickets__ticket_id__appeals_post",
+        "parameters": [
+          {
+            "name": "ticket_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Ticket Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AppealRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/buyer/tickets/{ticket_id}/return-shipment": {
+      "post": {
+        "tags": [
+          "buyer"
+        ],
+        "summary": "Submit Return Shipment",
+        "description": "退货退款：买家回填寄回单号（签收通过后才打款）",
+        "operationId": "submit_return_shipment_api_v1_buyer_tickets__ticket_id__return_shipment_post",
+        "parameters": [
+          {
+            "name": "ticket_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Ticket Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReturnShipmentSubmitRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/cs/todos": {
+      "get": {
+        "tags": [
+          "cs"
+        ],
+        "summary": "Todos",
+        "operationId": "todos_api_v1_cs_todos_get",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/TicketStatus"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "name": "risk_level",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/RiskLevel"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Risk Level"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 20,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/cs/tickets/{ticket_id}/assign": {
+      "post": {
+        "tags": [
+          "cs"
+        ],
+        "summary": "Assign",
+        "operationId": "assign_api_v1_cs_tickets__ticket_id__assign_post",
+        "parameters": [
+          {
+            "name": "ticket_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Ticket Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/cs/tickets/{ticket_id}": {
+      "get": {
+        "tags": [
+          "cs"
+        ],
+        "summary": "Aggregate Detail",
+        "operationId": "aggregate_detail_api_v1_cs_tickets__ticket_id__get",
+        "parameters": [
+          {
+            "name": "ticket_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Ticket Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/cs/tickets/{ticket_id}/review": {
+      "post": {
+        "tags": [
+          "cs"
+        ],
+        "summary": "Review",
+        "operationId": "review_api_v1_cs_tickets__ticket_id__review_post",
+        "parameters": [
+          {
+            "name": "ticket_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Ticket Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviewRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/cs/tickets/{ticket_id}/verdict": {
+      "post": {
+        "tags": [
+          "cs"
+        ],
+        "summary": "Submit Verdict",
+        "description": "裁决提交：写 verdict_* + 生成裁决快照包 + 审计 + 状态流转（客服工作台唯一交互入口）",
+        "operationId": "submit_verdict_api_v1_cs_tickets__ticket_id__verdict_post",
+        "parameters": [
+          {
+            "name": "ticket_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Ticket Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VerdictRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/cs/tickets/{ticket_id}/labels": {
+      "post": {
+        "tags": [
+          "cs"
+        ],
+        "summary": "Label",
+        "operationId": "label_api_v1_cs_tickets__ticket_id__labels_post",
+        "parameters": [
+          {
+            "name": "ticket_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Ticket Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LabelRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/cs/tickets/{ticket_id}/return-check": {
+      "post": {
+        "tags": [
+          "cs"
+        ],
+        "summary": "Return Check",
+        "description": "退货签收核验：通过 → 进入打款；拒收 → 释放额度回人工重判",
+        "operationId": "return_check_api_v1_cs_tickets__ticket_id__return_check_post",
+        "parameters": [
+          {
+            "name": "ticket_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Ticket Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReturnCheckRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/cs/tickets/{ticket_id}/logistics-waive": {
+      "post": {
+        "tags": [
+          "cs"
+        ],
+        "summary": "Logistics Waive",
+        "description": "人工放行未完成的物流动作（如确认包裹丢失），放行后才允许关闭为退款成功",
+        "operationId": "logistics_waive_api_v1_cs_tickets__ticket_id__logistics_waive_post",
+        "parameters": [
+          {
+            "name": "ticket_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Ticket Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LogisticsWaiveRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/risk/users/{buyer_id}": {
+      "get": {
+        "tags": [
+          "risk"
+        ],
+        "summary": "User Profile",
+        "operationId": "user_profile_api_v1_risk_users__buyer_id__get",
+        "parameters": [
+          {
+            "name": "buyer_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Buyer Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/risk/users/{buyer_id}/mark": {
+      "post": {
+        "tags": [
+          "risk"
+        ],
+        "summary": "Mark User",
+        "operationId": "mark_user_api_v1_risk_users__buyer_id__mark_post",
+        "parameters": [
+          {
+            "name": "buyer_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Buyer Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RiskMarkRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/risk/rules": {
+      "get": {
+        "tags": [
+          "risk"
+        ],
+        "summary": "List Rules",
+        "description": "风控规则运行时配置：默认值 + DB 覆盖（阈值/开关灰度，无需发版）",
+        "operationId": "list_rules_api_v1_risk_rules_get",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/risk/rules/{rule_code}": {
+      "put": {
+        "tags": [
+          "risk"
+        ],
+        "summary": "Update Rule",
+        "operationId": "update_rule_api_v1_risk_rules__rule_code__put",
+        "parameters": [
+          {
+            "name": "rule_code",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Rule Code"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RuleUpdateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/risk/dashboard": {
+      "get": {
+        "tags": [
+          "risk"
+        ],
+        "summary": "Risk Dashboard",
+        "description": "风控大盘：熔断等级/待办积压/悬单/评估报告 一次聚合（docs 模块9 大盘）",
+        "operationId": "risk_dashboard_api_v1_risk_dashboard_get",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/finance/fund-records": {
+      "get": {
+        "tags": [
+          "finance"
+        ],
+        "summary": "Fund Records",
+        "operationId": "fund_records_api_v1_finance_fund_records_get",
+        "parameters": [
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 20,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/finance/reconcile": {
+      "get": {
+        "tags": [
+          "finance"
+        ],
+        "summary": "Reconcile Report",
+        "description": "对账差异清单：资金悬单（FUND_FAILED）+ 超时未回调（FUNDING 超 N 小时）",
+        "operationId": "reconcile_report_api_v1_finance_reconcile_get",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/finance/tickets/{ticket_id}/retry": {
+      "post": {
+        "tags": [
+          "finance"
+        ],
+        "summary": "Retry Fund",
+        "description": "悬单重试：FUND_FAILED → FUNDING，用同一 fund_id 幂等重发（资金侧按 fund_id 去重）",
+        "operationId": "retry_fund_api_v1_finance_tickets__ticket_id__retry_post",
+        "parameters": [
+          {
+            "name": "ticket_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Ticket Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/finance/tickets/{ticket_id}/close": {
+      "post": {
+        "tags": [
+          "finance"
+        ],
+        "summary": "Close Suspend Ticket",
+        "description": "人工关闭悬单：FUND_FAILED → CLOSED（审计留痕，不再自动重试）",
+        "operationId": "close_suspend_ticket_api_v1_finance_tickets__ticket_id__close_post",
+        "parameters": [
+          {
+            "name": "ticket_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Ticket Id"
+            }
+          },
+          {
+            "name": "reason",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 200
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Reason"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/finance/audit-logs": {
+      "get": {
+        "tags": [
+          "finance"
+        ],
+        "summary": "Audit Logs",
+        "operationId": "audit_logs_api_v1_finance_audit_logs_get",
+        "parameters": [
+          {
+            "name": "ticket_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 32,
+              "title": "Ticket Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/config": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Get Config",
+        "operationId": "get_config_api_v1_admin_config_get",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Put Config",
+        "operationId": "put_config_api_v1_admin_config_put",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CircuitConfig"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/outbox/dead": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "List Dead Events",
+        "description": "死事件清单（outbox 重试耗尽）：人工排查后可重投",
+        "operationId": "list_dead_events_api_v1_admin_outbox_dead_get",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 50,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/outbox/{event_id}/retry": {
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Retry Dead Event",
+        "description": "死事件人工重投：重置 attempts/dead_lettered_at，由投递器下一轮发送",
+        "operationId": "retry_dead_event_api_v1_admin_outbox__event_id__retry_post",
+        "parameters": [
+          {
+            "name": "event_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Event Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/audit/{ticket_id}/verify": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Verify Ticket Audit",
+        "description": "重算某工单的审计哈希链：发现改行、插行、删尾行。",
+        "operationId": "verify_ticket_audit_api_v1_admin_audit__ticket_id__verify_get",
+        "parameters": [
+          {
+            "name": "ticket_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Ticket Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/route-config": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Get Route Config",
+        "description": "分诊路由配置（阈值/权重/高危词/模式）",
+        "operationId": "get_route_config_api_v1_admin_route_config_get",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Put Route Config",
+        "description": "更新路由配置（支持 shadow 灰度：mode=shadow 时只记录不生效）",
+        "operationId": "put_route_config_api_v1_admin_route_config_put",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RouteConfigUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/buyers/{buyer_id}/status": {
+      "put": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Set Buyer Status",
+        "description": "停用/启用买家账号：停用后该买家 token ≤30s 内失效（缓存显式清除则立即生效）",
+        "operationId": "set_buyer_status_api_v1_admin_buyers__buyer_id__status_put",
+        "parameters": [
+          {
+            "name": "buyer_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Buyer Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BuyerStatusIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/callback/fund": {
+      "post": {
+        "tags": [
+          "callback"
+        ],
+        "summary": "Fund Callback",
+        "description": "回调只做「签收 + 投递」：验签 → 幂等 → 写流水 → 发事件，重逻辑消费者处理",
+        "operationId": "fund_callback_api_v1_callback_fund_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FundCallbackRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "AfterSaleReason": {
+        "type": "string",
+        "enum": [
+          "QUALITY",
+          "NOT_AS_DESCRIBED",
+          "COUNTERFEIT",
+          "DAMAGED",
+          "MISSING_ITEM",
+          "WRONG_ITEM",
+          "NOT_DELIVERED",
+          "LATE_SHIPMENT",
+          "NO_LONGER_WANT",
+          "WRONG_SIZE",
+          "ORDER_MISTAKE",
+          "WRONG_ADDRESS",
+          "PRICE_DROP"
+        ],
+        "title": "AfterSaleReason"
+      },
+      "AfterSaleSubmitRequest": {
+        "properties": {
+          "apply_no": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 8,
+            "title": "Apply No",
+            "description": "业务幂等号（前端生成）"
+          },
+          "order_id": {
+            "type": "string",
+            "maxLength": 32,
+            "minLength": 1,
+            "title": "Order Id"
+          },
+          "after_sale_type": {
+            "$ref": "#/components/schemas/AfterSaleType"
+          },
+          "goods_received": {
+            "type": "boolean",
+            "title": "Goods Received"
+          },
+          "reason": {
+            "$ref": "#/components/schemas/AfterSaleReason"
+          },
+          "refund_amount": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Refund Amount",
+            "description": "申请退款金额"
+          },
+          "return_quantity": {
+            "type": "integer",
+            "maximum": 99.0,
+            "minimum": 1.0,
+            "title": "Return Quantity",
+            "description": "退货件数（仅退货退款）",
+            "default": 1
+          },
+          "refund_channel": {
+            "type": "string",
+            "maxLength": 32,
+            "title": "Refund Channel",
+            "description": "退回方式=原支付渠道",
+            "default": "ORIGINAL"
+          },
+          "shipment": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReturnShipmentIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "agreement_accepted": {
+            "type": "boolean",
+            "title": "Agreement Accepted",
+            "default": false
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Description"
+          },
+          "user_contact": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 32
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "User Contact"
+          },
+          "source_channel": {
+            "$ref": "#/components/schemas/SourceChannel",
+            "default": "FORM"
+          },
+          "evidence": {
+            "items": {
+              "$ref": "#/components/schemas/EvidenceIn"
+            },
+            "type": "array",
+            "maxItems": 20,
+            "title": "Evidence"
+          }
+        },
+        "type": "object",
+        "required": [
+          "apply_no",
+          "order_id",
+          "after_sale_type",
+          "goods_received",
+          "reason",
+          "refund_amount",
+          "description"
+        ],
+        "title": "AfterSaleSubmitRequest",
+        "description": "买家售后申请：类型 + 是否收到 + 原因 + 退款金额 + 退货方案 + 协议\n\n入口只表达「流程类型」，不表达裁决结果（部分退款/补发是裁决，不是诉求）。\n跨字段不变式（未收到不能退货、退货必填寄件方案与协议等）由领域对象统一校验。"
+      },
+      "AfterSaleType": {
+        "type": "string",
+        "enum": [
+          "REFUND",
+          "RETURN_REFUND"
+        ],
+        "title": "AfterSaleType",
+        "description": "售后类型 = 履约流程类型（货要不要寄回），不是金额方案"
+      },
+      "AppealRequest": {
+        "properties": {
+          "reason": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "reason"
+        ],
+        "title": "AppealRequest"
+      },
+      "BuyerLoginRequest": {
+        "properties": {
+          "buyer_id": {
+            "type": "string",
+            "maxLength": 32,
+            "minLength": 1,
+            "title": "Buyer Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "buyer_id"
+        ],
+        "title": "BuyerLoginRequest",
+        "description": "dev 环境专用：直接签发买家 token（生产由 Mock 用户中心认证替代）"
+      },
+      "BuyerPasswordLoginRequest": {
+        "properties": {
+          "buyer_id": {
+            "type": "string",
+            "maxLength": 32,
+            "minLength": 3,
+            "title": "Buyer Id"
+          },
+          "password": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 6,
+            "title": "Password"
+          }
+        },
+        "type": "object",
+        "required": [
+          "buyer_id",
+          "password"
+        ],
+        "title": "BuyerPasswordLoginRequest",
+        "description": "买家密码登录（演示期本地账号；生产走用户中心）"
+      },
+      "BuyerRegisterRequest": {
+        "properties": {
+          "buyer_id": {
+            "type": "string",
+            "maxLength": 32,
+            "minLength": 3,
+            "title": "Buyer Id"
+          },
+          "password": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 6,
+            "title": "Password"
+          }
+        },
+        "type": "object",
+        "required": [
+          "buyer_id",
+          "password"
+        ],
+        "title": "BuyerRegisterRequest",
+        "description": "买家注册：ID + 密码（注册成功即签发 token）"
+      },
+      "BuyerStatusIn": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "pattern": "^(ACTIVE|DISABLED)$",
+            "title": "Status",
+            "description": "ACTIVE 启用 / DISABLED 停用"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "title": "BuyerStatusIn"
+      },
+      "CircuitConfig": {
+        "properties": {
+          "circuit_level": {
+            "type": "integer",
+            "maximum": 3.0,
+            "minimum": 0.0,
+            "title": "Circuit Level",
+            "description": "0正常/1预警/2关闭自动赔付/3紧急熔断"
+          }
+        },
+        "type": "object",
+        "required": [
+          "circuit_level"
+        ],
+        "title": "CircuitConfig"
+      },
+      "EvidenceAddRequest": {
+        "properties": {
+          "evidence": {
+            "items": {
+              "$ref": "#/components/schemas/EvidenceIn"
+            },
+            "type": "array",
+            "maxItems": 20,
+            "minItems": 1,
+            "title": "Evidence"
+          }
+        },
+        "type": "object",
+        "required": [
+          "evidence"
+        ],
+        "title": "EvidenceAddRequest"
+      },
+      "EvidenceIn": {
+        "properties": {
+          "type": {
+            "$ref": "#/components/schemas/EvidenceType"
+          },
+          "content": {
+            "type": "string",
+            "maxLength": 4000,
+            "minLength": 1,
+            "title": "Content"
+          },
+          "file_urls": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 9,
+            "title": "File Urls"
+          }
+        },
+        "type": "object",
+        "required": [
+          "type",
+          "content"
+        ],
+        "title": "EvidenceIn"
+      },
+      "EvidenceType": {
+        "type": "string",
+        "enum": [
+          "TEXT",
+          "IMAGE",
+          "CHAT",
+          "OTHER"
+        ],
+        "title": "EvidenceType"
+      },
+      "FreightBear": {
+        "type": "string",
+        "enum": [
+          "MERCHANT",
+          "USER",
+          "NONE"
+        ],
+        "title": "FreightBear",
+        "description": "运费承担方"
+      },
+      "FundCallbackRequest": {
+        "properties": {
+          "fund_id": {
+            "type": "string",
+            "maxLength": 32,
+            "minLength": 1,
+            "title": "Fund Id"
+          },
+          "callback_id": {
+            "type": "string",
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Callback Id"
+          },
+          "status": {
+            "type": "string",
+            "pattern": "^(SUCCESS|FAILED)$",
+            "title": "Status"
+          },
+          "paid_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paid At"
+          },
+          "timestamp": {
+            "type": "integer",
+            "title": "Timestamp"
+          },
+          "sign": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 64,
+            "title": "Sign"
+          }
+        },
+        "type": "object",
+        "required": [
+          "fund_id",
+          "callback_id",
+          "status",
+          "timestamp",
+          "sign"
+        ],
+        "title": "FundCallbackRequest"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
+      "LabelRequest": {
+        "properties": {
+          "label_type": {
+            "type": "string",
+            "enum": [
+              "llm_misjudge",
+              "wool_attack"
+            ],
+            "title": "Label Type"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          }
+        },
+        "type": "object",
+        "required": [
+          "label_type"
+        ],
+        "title": "LabelRequest"
+      },
+      "LoginRequest": {
+        "properties": {
+          "username": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Username"
+          },
+          "password": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Password"
+          }
+        },
+        "type": "object",
+        "required": [
+          "username",
+          "password"
+        ],
+        "title": "LoginRequest"
+      },
+      "LogisticsWaiveRequest": {
+        "properties": {
+          "note": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 4,
+            "title": "Note"
+          }
+        },
+        "type": "object",
+        "required": [
+          "note"
+        ],
+        "title": "LogisticsWaiveRequest",
+        "description": "人工放行物流动作（拦截失败/包裹丢失等），必须填写原因"
+      },
+      "Ok": {
+        "properties": {
+          "code": {
+            "type": "integer",
+            "title": "Code",
+            "default": 0
+          },
+          "data": {
+            "title": "Data"
+          }
+        },
+        "type": "object",
+        "title": "Ok",
+        "description": "成功响应统一信封（docs/03 §7.1：错误码格式 {code,message,detail}）"
+      },
+      "OperatorRole": {
+        "type": "string",
+        "enum": [
+          "BUYER",
+          "CS",
+          "RISK",
+          "FINANCE",
+          "ADMIN",
+          "SYSTEM_AGENT"
+        ],
+        "title": "OperatorRole",
+        "description": "操作者角色：审计中一眼区分人判 / AI 判"
+      },
+      "ReturnCheckRequest": {
+        "properties": {
+          "accepted": {
+            "type": "boolean",
+            "title": "Accepted"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          }
+        },
+        "type": "object",
+        "required": [
+          "accepted"
+        ],
+        "title": "ReturnCheckRequest",
+        "description": "仓库/客服签收核验（通过才打款；拒收回人工重判）"
+      },
+      "ReturnShipmentIn": {
+        "properties": {
+          "mode": {
+            "$ref": "#/components/schemas/ShippingMode"
+          },
+          "address": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Address"
+          },
+          "freight_estimate": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Freight Estimate",
+            "default": "0"
+          },
+          "freight_insurance": {
+            "type": "boolean",
+            "title": "Freight Insurance",
+            "default": false
+          },
+          "pickup_window": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pickup Window",
+            "description": "仅上门取件需要"
+          },
+          "tracking_no": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tracking No",
+            "description": "自行寄回时回填"
+          }
+        },
+        "type": "object",
+        "required": [
+          "mode",
+          "address"
+        ],
+        "title": "ReturnShipmentIn",
+        "description": "退货寄件方案（仅退货退款）：方式 / 地址 / 预估运费 / 运费险 / 上门时间段 / 回填单号"
+      },
+      "ReturnShipmentSubmitRequest": {
+        "properties": {
+          "carrier": {
+            "type": "string",
+            "maxLength": 32,
+            "minLength": 1,
+            "title": "Carrier",
+            "description": "快递公司"
+          },
+          "tracking_no": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Tracking No",
+            "description": "快递单号"
+          }
+        },
+        "type": "object",
+        "required": [
+          "carrier",
+          "tracking_no"
+        ],
+        "title": "ReturnShipmentSubmitRequest",
+        "description": "买家回填退货寄回单号（仅退货履约中的工单）"
+      },
+      "ReviewRequest": {
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "approve",
+              "reject",
+              "upgrade"
+            ],
+            "title": "Action"
+          },
+          "amount": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "labels": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "llm_misjudge",
+                "wool_attack"
+              ]
+            },
+            "type": "array",
+            "maxItems": 2,
+            "title": "Labels"
+          }
+        },
+        "type": "object",
+        "required": [
+          "action"
+        ],
+        "title": "ReviewRequest"
+      },
+      "RiskLevel": {
+        "type": "string",
+        "enum": [
+          "LOW",
+          "MEDIUM",
+          "HIGH",
+          "BLOCK"
+        ],
+        "title": "RiskLevel"
+      },
+      "RiskMarkRequest": {
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "blacklist",
+              "whitelist",
+              "mark_wool"
+            ],
+            "title": "Action"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          }
+        },
+        "type": "object",
+        "required": [
+          "action"
+        ],
+        "title": "RiskMarkRequest"
+      },
+      "RouteConfigUpdate": {
+        "properties": {
+          "mode": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(enforce|shadow)$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mode"
+          },
+          "thresholds": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Thresholds"
+          },
+          "weights": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Weights"
+          },
+          "hard_complex": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hard Complex"
+          },
+          "faq_keywords": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Faq Keywords"
+          }
+        },
+        "type": "object",
+        "title": "RouteConfigUpdate"
+      },
+      "RuleUpdateRequest": {
+        "properties": {
+          "enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enabled"
+          },
+          "params": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Params"
+          }
+        },
+        "type": "object",
+        "title": "RuleUpdateRequest"
+      },
+      "ShippingMode": {
+        "type": "string",
+        "enum": [
+          "DOOR_PICKUP",
+          "STATION",
+          "LOCKER",
+          "SELF_SHIP"
+        ],
+        "title": "ShippingMode",
+        "description": "寄件方式（仅退货退款使用）"
+      },
+      "SourceChannel": {
+        "type": "string",
+        "enum": [
+          "FORM",
+          "API",
+          "CS_AGENT"
+        ],
+        "title": "SourceChannel",
+        "description": "工单来源渠道"
+      },
+      "StaffLoginRequest": {
+        "properties": {
+          "username": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Username"
+          },
+          "role": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OperatorRole"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "已废弃，服务端忽略"
+          }
+        },
+        "type": "object",
+        "required": [
+          "username"
+        ],
+        "title": "StaffLoginRequest",
+        "description": "dev 环境专用：直接签发内部员工 token（生产由 sys_user 登录替代）\n\nrole 仅为兼容旧脚本保留；服务端不信任该字段，角色一律从账号表 / 服务端白名单推导。"
+      },
+      "TicketStatus": {
+        "type": "string",
+        "enum": [
+          "INIT",
+          "INFO_VERIFY",
+          "PROCESSING",
+          "PENDING_REVIEW",
+          "EXPERT_REVIEW",
+          "FUNDING",
+          "SUCCESS_CLOSED",
+          "REJECTED_CLOSED",
+          "RETURN_PENDING",
+          "FUND_FAILED",
+          "MANUAL_CLOSED"
+        ],
+        "title": "TicketStatus",
+        "description": "工单状态的对外展示视图（不再是存储字段）。\n\n10 个取值混了「处理阶段 / 处理队列 / 资金结果 / 关单结论」四种语义。\n存储层已改为四个正交字段（LifecycleStatus / QueueStatus / TicketFundStatus /\nCloseResult），本枚举是**过渡期的对外视图**：用于 API 契约、审计快照与前端展示。\n\n现状（诚实记录）：部分守卫仍在用它（aijudge/risk/fund/review 的入口判断），\n等价于「单字段状态机 + 四列存储」，尚未完全迁移到按维度判断。\n新代码禁止再用它做数据库过滤；逐步把守卫替换成 lifecycle/queue 判定。"
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "ctx": {
+            "type": "object",
+            "title": "Context"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
+      },
+      "VerdictRequest": {
+        "properties": {
+          "verdict_solution": {
+            "$ref": "#/components/schemas/VerdictSolution"
+          },
+          "verdict_note": {
+            "type": "string",
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Verdict Note"
+          },
+          "freight_bear": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FreightBear"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "amount": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount"
+          },
+          "labels": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "llm_misjudge",
+                "wool_attack"
+              ]
+            },
+            "type": "array",
+            "maxItems": 2,
+            "title": "Labels"
+          }
+        },
+        "type": "object",
+        "required": [
+          "verdict_solution",
+          "verdict_note"
+        ],
+        "title": "VerdictRequest",
+        "description": "裁决提交（客服工作台唯一交互入口）：写入 verdict_* + 生成裁决快照包"
+      },
+      "VerdictSolution": {
+        "type": "string",
+        "enum": [
+          "APPROVE_REFUND_ONLY",
+          "APPROVE_PARTIAL_REFUND",
+          "APPROVE_RETURN_REFUND",
+          "APPROVE_RESEND",
+          "REJECT",
+          "GUIDE_RETURN",
+          "CONSULT_ANSWER",
+          "ESCALATE_LAW"
+        ],
+        "title": "VerdictSolution",
+        "description": "裁决方案（对下游履约的结构化契约，资金/物流/通知只读这个，不读用户描述）"
+      }
+    }
+  }
+}
