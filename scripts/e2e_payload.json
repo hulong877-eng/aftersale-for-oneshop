@@ -1,0 +1,11 @@
+{
+  "apply_no": "AP_E2E_0001",
+  "order_id": "ORD-1001",
+  "claim_type": "REFUND",
+  "claim_amount": 59.90,
+  "description": "商品有划痕，与描述不符",
+  "evidence": [
+    {"type": "TEXT", "content": "收到的商品有明显划痕"},
+    {"type": "IMAGE", "content": "外壳划痕照片", "file_urls": ["https://cdn.example.com/evidence/scratch-01.jpg"]}
+  ]
+}
