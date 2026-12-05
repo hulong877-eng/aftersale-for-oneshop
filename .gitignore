@@ -1,0 +1,32 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.env
+.env.local
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+
+# 数据
+*.log
+*.db
+data/
+*.db-shm
+*.db-wal
+
+# 面试准备/内部复盘（不进公开仓库）
+docs/面试拷打.md
+docs/07-面试项目拷打.md
+简历-项目描述.md
+简历-项目经历-终版.md
+docs/05-面试叙事与简历.md

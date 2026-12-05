@@ -1,0 +1,89 @@
+# 告警规则（docs/03 §7 监控告警体系 + 高并发章节观测指标）
+groups:
+  - name: aftersale
+    rules:
+      # 资损：资金悬单
+      - alert: SuspendTicketsHigh
+        expr: aftersale_suspend_tickets > 10
+        for: 5m
+        labels: { severity: critical }
+        annotations:
+          summary: "资金悬单超过 10 笔（当前 {{ $value }}）"
+          description: "出款失败/回调丢失的工单堆积，需排查资金系统与对账任务"
+
+      # 资损：LLM 错判
+      - alert: LLMMisjudgeHigh
+        expr: aftersale_eval_misjudge_total > 5
+        for: 1h
+        labels: { severity: warning }
+        annotations:
+          summary: "滚动 24h LLM 错判工单超过 5 笔（{{ $value }}）"
+          description: "提示词/证据解析疑似退化，建议评估提示词版本并灰度回滚"
+
+      # LLM 依赖健康
+      - alert: LLMFailureRateHigh
+        expr: |
+          (
+            rate(aftersale_llm_call_total{outcome="failed"}[10m])
+            /
+            (rate(aftersale_llm_call_total{outcome="ok"}[10m]) + rate(aftersale_llm_call_total{outcome="failed"}[10m]))
+          ) > 0.1
+        for: 5m
+        labels: { severity: critical }
+        annotations:
+          summary: "LLM 失败率超过 10%"
+          description: "建议将熔断等级调至 2（关闭自动赔付，全人工兜底）"
+
+      # 效率：人工待办积压
+      - alert: PendingBacklogHigh
+        expr: aftersale_pending_review_backlog > 100
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: "人工待复核积压超过 100（{{ $value }}）"
+          description: "检查客服在线情况与工单分配；必要时提升自动办结阈值"
+
+      # 系统健康：异常突增
+      - alert: SystemErrorsSpike
+        expr: sum(rate(aftersale_system_errors_total{layer="system"}[5m])) > 1
+        for: 5m
+        labels: { severity: critical }
+        annotations:
+          summary: "系统层异常速率超过 1/s"
+          description: "检查应用日志与数据库/中间件健康"
+
+      # 熔断状态可见性
+      - alert: CircuitLevelRaised
+        expr: aftersale_circuit_level >= 3
+        for: 1m
+        labels: { severity: critical }
+        annotations:
+          summary: "熔断等级 3（拒绝所有新单）"
+          description: "全站停服级别，需立即排查资损触发原因并按 3→2→1→0 灰度恢复"
+
+      # 事件积压（MQ 故障最典型症状）
+      - alert: OutboxPending
+        expr: aftersale_outbox_pending > 0
+        for: 10m
+        labels: { severity: critical }
+        annotations:
+          summary: "发件箱积压未投递事件（{{ $value }}）"
+          description: "MQ 抖动/投递器故障会导致工单卡在中间态；检查 RabbitMQ 与 outbox 投递任务"
+
+      # 死事件（重试耗尽，需人工重投）
+      - alert: OutboxDeadLetters
+        expr: aftersale_outbox_dead_total > 0
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: "发件箱死事件（{{ $value }}）等待人工重投"
+          description: "到 /admin/outbox/dead 排查，确认后 POST /admin/outbox/{id}/retry"
+
+      # 卡 INIT（事件从未被消费）
+      - alert: InitStuckTickets
+        expr: aftersale_init_stuck_total > 0
+        for: 5m
+        labels: { severity: critical }
+        annotations:
+          summary: "工单卡在 INIT 超过 5 分钟（{{ $value }}）"
+          description: "ticket.created 事件未投递/未消费；检查 outbox 与 q.info_verify 消费"
