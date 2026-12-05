@@ -1,0 +1,141 @@
+"""人工复核服务测试：领取/权限/复核动作/金额管控/打标（docs/03 模块6 验收）"""
+from decimal import Decimal
+
+import pytest
+from sqlalchemy import select
+
+from app.domain.actor import Actor
+from app.domain.enums import ClaimType, EventType, OperatorRole, RiskLevel, TicketStatus
+from app.domain.exceptions import BusinessRuleViolation, ForbiddenException, PayoutGuardRejected
+from app.domain.ticket.ticket import Ticket
+from app.infrastructure.models import SampleLabelModel
+from app.infrastructure.repositories.event_repo import OrderSnapshotRepository
+from app.infrastructure.repositories.ticket_repo import TicketRepository
+from app.modules.review.service import ReviewService
+from tests.conftest import outbox_events
+
+
+class FakePublisher:
+    def __init__(self) -> None:
+        self.events: list = []
+
+    async def publish(self, event) -> None:
+        self.events.append(event)
+
+
+def cs(name: str) -> Actor:
+    return Actor(user_id=name, role=OperatorRole.CS)
+
+
+def risk(name: str) -> Actor:
+    return Actor(user_id=name, role=OperatorRole.RISK)
+
+
+async def setup_reviewable(
+    session,
+    *,
+    ticket_id="AS20261201REV00001",
+    status=TicketStatus.PENDING_REVIEW,
+    claim_amount=59.9,
+    risk_level=RiskLevel.HIGH,
+) -> str:
+    t = Ticket(
+        ticket_id=ticket_id,
+        apply_no=f"AP_{ticket_id}",
+        order_id="ORD-1001",
+        buyer_id="buyer_1",
+        claim_type=ClaimType.REFUND,
+        claim_amount=claim_amount,
+        trace_id="tr1",
+        status_in=status,
+        risk_level=risk_level,
+        version=3,
+    )
+    await TicketRepository().add(session, t)
+    await OrderSnapshotRepository().add(
+        session,
+        t.ticket_id,
+        {"order_id": t.order_id, "paid_amount": 200.0},
+        {"buyer_id": t.buyer_id, "blacklisted": False},
+        {"passed": True},
+    )
+    await session.commit()
+    return t.ticket_id
+
+
+async def test_claim_and_permission(session):
+    pub = FakePublisher()
+    tid = await setup_reviewable(session)
+    svc = ReviewService(session, pub)
+
+    t = await svc.claim(tid, cs("cs_01"))
+    assert t.assigned_cs_id == "cs_01"
+
+    # 他人重复领取 → 冲突
+    with pytest.raises(BusinessRuleViolation):
+        await svc.claim(tid, cs("cs_02"))
+
+    # 未分配的客服无权复核
+    with pytest.raises(ForbiddenException):
+        await svc.review(tid, cs("cs_02"), "reject", None, None, None)
+
+
+async def test_review_approve_by_assignee(session):
+    pub = FakePublisher()
+    tid = await setup_reviewable(session)
+    svc = ReviewService(session, pub)
+    await svc.claim(tid, cs("cs_01"))
+    t = await svc.review(tid, cs("cs_01"), "approve", Decimal("50.00"), "部分补偿", ["llm_misjudge"])
+    assert t.status == TicketStatus.FUNDING
+    assert t.approve_amount == 50.0
+    assert t.final_result.value == "APPROVE"
+    assert [e.event_type for e in (await outbox_events(session)) if e.event_type == EventType.TICKET_APPROVED]
+
+    labels = list(await session.scalars(select(SampleLabelModel)))
+    assert len(labels) == 1 and labels[0].label_type == "llm_misjudge"
+
+
+async def test_review_reject_and_upgrade(session):
+    pub = FakePublisher()
+    tid = await setup_reviewable(session)
+    svc = ReviewService(session, pub)
+    await svc.claim(tid, cs("cs_01"))
+    t = await svc.review(tid, cs("cs_01"), "reject", None, "证据不足", None)
+    assert t.status == TicketStatus.REJECTED_CLOSED
+
+    tid2 = await setup_reviewable(session, ticket_id="AS20261201REV00002")
+    await svc.claim(tid2, cs("cs_01"))
+    t2 = await svc.review(tid2, cs("cs_01"), "upgrade", None, "需要专家判断", None)
+    assert t2.status == TicketStatus.EXPERT_REVIEW
+
+
+async def test_amount_cap_is_hard_for_every_role(session):
+    pub = FakePublisher()
+    tid = await setup_reviewable(session, claim_amount=150.0)
+    svc = ReviewService(session, pub)
+    await svc.claim(tid, cs("cs_01"))
+    # 单笔上限是资损红线，不因客服/风控角色而变化
+    with pytest.raises(PayoutGuardRejected):
+        await svc.review(tid, cs("cs_01"), "approve", Decimal("150.00"), None, None)
+    with pytest.raises(PayoutGuardRejected):
+        await svc.review(tid, risk("risk_01"), "approve", Decimal("150.00"), "专家豁免", None)
+    t = await TicketRepository().get(session, tid)
+    assert t.status == TicketStatus.PENDING_REVIEW
+
+
+async def test_review_non_reviewable_state_rejected(session):
+    pub = FakePublisher()
+    tid = await setup_reviewable(session, status=TicketStatus.FUNDING)
+    svc = ReviewService(session, pub)
+    with pytest.raises(BusinessRuleViolation):
+        await svc.review(tid, risk("risk_01"), "reject", None, None, None)
+
+
+async def test_aggregate_contains_full_chain(session):
+    pub = FakePublisher()
+    tid = await setup_reviewable(session)
+    svc = ReviewService(session, pub)
+    await svc.claim(tid, cs("cs_01"))
+    detail = await svc.aggregate(tid, cs("cs_01"))
+    assert detail["ticket"].ticket_id == tid
+    assert "audit_trail" in detail
