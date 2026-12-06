@@ -12,7 +12,8 @@ COPY app ./app
 COPY mock_upstream ./mock_upstream
 COPY migrations ./migrations
 
-RUN pip install --no-cache-dir .
+ARG PIP_INDEX_URL=https://pypi.org/simple
+RUN pip install --no-cache-dir -i "$PIP_INDEX_URL" .
 
 COPY deploy/entrypoint.sh /usr/local/bin/entrypoint.sh
 RUN chmod +x /usr/local/bin/entrypoint.sh

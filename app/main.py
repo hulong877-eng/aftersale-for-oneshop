@@ -28,8 +28,13 @@ from app.modules.ops.breaker import CircuitOpenException
 
 log = get_logger(__name__)
 
-# 进程级指标（CPU/内存），Prometheus 默认注册表不含，需显式注册
-ProcessCollector()
+# 进程级指标（CPU/内存）。新版 prometheus-client 会默认注册同名 collector，
+# 重复注册会抛 DuplicateTimeseries 直接把进程带崩，所以这里容忍已注册。
+try:
+    ProcessCollector()
+except ValueError:  # already registered
+    log.debug("ProcessCollector already registered, skip")
+
 
 # 领域异常 → HTTP 状态码（docs/03 §7.1 错误信封 {code,message,detail}）
 _DOMAIN_STATUS: dict[type[DomainException], int] = {
