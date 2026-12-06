@@ -29,7 +29,8 @@ class LLMSettings(BaseSettings):
 class RiskSettings(BaseSettings):
     """风控红线默认值（后续可被 risk_rule_config 表覆盖）"""
 
-    single_payout_max: float = 100.0  # 单笔赔付阈值，超过强制人工
+    single_payout_max: float = 100.0  # 单笔赔付阈值（资损红线，任何通道都不得突破）
+    cs_claim_limit: float = 200.0  # 客服可自行裁决的「诉求金额」上限，超出必须主管复核
     daily_payout_max: float = 300.0  # 用户当日累计赔付上限
     appeal_max: int = 2  # 申诉次数阈值，超过升级专家
     ticket_freq_window_seconds: int = 300  # 短时间高频发起售后窗口

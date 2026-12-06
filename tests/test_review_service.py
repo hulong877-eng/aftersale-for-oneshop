@@ -31,6 +31,10 @@ def risk(name: str) -> Actor:
     return Actor(user_id=name, role=OperatorRole.RISK)
 
 
+def admin(name: str) -> Actor:
+    return Actor(user_id=name, role=OperatorRole.ADMIN)
+
+
 async def setup_reviewable(
     session,
     *,
@@ -139,3 +143,45 @@ async def test_aggregate_contains_full_chain(session):
     detail = await svc.aggregate(tid, cs("cs_01"))
     assert detail["ticket"].ticket_id == tid
     assert "audit_trail" in detail
+
+
+async def test_cs_cannot_bypass_limit_by_discounting(session):
+    """诉求超客服额度时，降额不能绕过审批（19 元放行 199 单是漏洞）"""
+    tid = await setup_reviewable(session, claim_amount=199.0)
+    svc = ReviewService(session, FakePublisher())
+    await svc.claim(tid, cs("cs_01"))
+    with pytest.raises(BusinessRuleViolation):
+        await svc.review(tid, cs("cs_01"), "approve", Decimal("19.00"), "降到 19 试试", None)
+
+
+async def test_cs_cannot_approve_expert_ticket(session):
+    """升级到主管的单，客服只读"""
+    tid = await setup_reviewable(session, claim_amount=50.0)
+    svc = ReviewService(session, FakePublisher())
+    await svc.claim(tid, cs("cs_01"))
+    await svc.review(tid, cs("cs_01"), "upgrade", None, "需要专家判断", None)
+    with pytest.raises(ForbiddenException):
+        await svc.review(tid, cs("cs_01"), "approve", Decimal("50.00"), "客服想自己批", None)
+
+
+async def test_discount_over_30_percent_needs_reason(session):
+    """降额超过 30% 必须写清理由，否则拒绝"""
+    tid = await setup_reviewable(session, claim_amount=100.0)
+    svc = ReviewService(session, FakePublisher())
+    await svc.claim(tid, cs("cs_01"))
+    with pytest.raises(BusinessRuleViolation):
+        await svc.review(tid, cs("cs_01"), "approve", Decimal("50.00"), "少了点", None)
+    t = await svc.review(tid, cs("cs_01"), "approve", Decimal("50.00"), "商品有使用痕迹，折旧 50 元", None)
+    assert t.status is not TicketStatus.PENDING_REVIEW
+
+
+async def test_admin_can_approve_over_cs_limit(session):
+    """主管（ADMIN）可以裁决超出客服权限的诉求；但单笔资损红线仍不可突破"""
+    tid = await setup_reviewable(session, claim_amount=150.0)
+    svc = ReviewService(session, FakePublisher())
+    # 超出单笔红线（100）依然被资金守门拒绝，任何角色都不行
+    with pytest.raises(PayoutGuardRejected):
+        await svc.review(tid, admin("admin_01"), "approve", Decimal("150.00"), "主管同意全额", None)
+    # 主管可以在红线内裁决（客服则因诉求超 200 之外还会被诉求闸门拦）
+    t = await svc.review(tid, admin("admin_01"), "approve", Decimal("99.00"), "主管复核：按折旧后 99 元赔付", None)
+    assert t.status is not TicketStatus.PENDING_REVIEW

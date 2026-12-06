@@ -144,3 +144,34 @@ sudo systemctl enable --now aftersale-app
 worker 单元同上，把 `ExecStart` 换成 `.venv/bin/python -m app.consumers.worker`，单元名改为 `aftersale-worker`。
 
 > 迁移只跑一次（`.venv/bin/alembic upgrade head`），不要放进两个服务的 `ExecStart`，否则并发迁移会互相锁表。
+
+---
+
+## 九、改代码后怎么最快生效（不必每次重建镜像）
+
+镜像把代码烤进去了，`rebuild` 一次几分钟。开发/演示期用**挂载 + 热重载**：
+
+```bash
+cd /home/admin/aftersale-for-oneshop
+docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.dev.yml up -d app worker mock
+```
+
+- `app` 容器挂载宿主 `./app`，`uvicorn --reload` 监听改动 → **改完保存即生效**；
+- `worker` 也挂载源码，但没有 reload → 改完执行 `docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.dev.yml restart worker`；
+- 只改前端（`app/static/ui/*.html`）连重启都不用，浏览器强刷即可。
+
+同步代码到服务器（GitHub 克隆不通时的可行路径）：
+
+```bash
+curl -sL -o /tmp/code.tgz https://codeload.github.com/hulong877-eng/aftersale-for-oneshop/tar.gz/refs/heads/main
+rm -rf /tmp/code && mkdir -p /tmp/code && tar xzf /tmp/code.tgz -C /tmp/code --strip-components=1
+cp -r /tmp/code/app /tmp/code/deploy /home/admin/aftersale-for-oneshop/
+```
+
+**什么时候必须重建镜像**：改了 `pyproject.toml`（依赖）、`Dockerfile`、`migrations/` 的新迁移（迁移本身要跑 `alembic upgrade head`，见下）。
+
+迁移不用重建镜像：
+
+```bash
+docker compose -f deploy/docker-compose.yml exec app alembic upgrade head
+```

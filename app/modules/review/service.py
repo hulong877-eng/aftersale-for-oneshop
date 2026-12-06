@@ -10,6 +10,7 @@ from decimal import Decimal
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import get_settings
 from app.domain.actor import Actor
 from app.domain.enums import (
     EventType,
@@ -188,6 +189,46 @@ class ReviewService:
             )
         raise BusinessRuleViolation(f"非法复核动作: {action}")
 
+
+    # ---------- 客服权限（诉求维度） ----------
+
+    def _check_cs_authority(
+        self,
+        ticket: Ticket,
+        cs: Actor,
+        approved: Decimal,
+        note: str,
+    ) -> None:
+        """客服权限按「诉求金额」判定，而不是按「实际打款额」。
+
+        缺陷背景：单笔上限原先只比较打款金额，客服把 199 改成 19 就能自行放款，
+        等于「少赔钱换免审批」。真实业务里：诉求金额决定要不要上级，打款金额只受资损红线约束。
+
+        规则：
+        1. 已升级（EXPERT_REVIEW）的单，客服只读，必须主管裁决；
+        2. 诉求金额 > 客服额度 → 必须升级主管，不能靠降额绕过；
+        3. 降额超过 30% 必须在理由里写清楚（≥10 字），否则拒绝。
+        """
+        if cs.role is not OperatorRole.CS:
+            return
+        if ticket.status is TicketStatus.EXPERT_REVIEW:
+            raise ForbiddenException("该工单已升级至主管复核，客服只读；请由主管裁决")
+
+        limit = Decimal(str(get_settings().risk.cs_claim_limit))
+        claim = Decimal(str(ticket.claim_amount or 0))
+        if claim > limit:
+            raise BusinessRuleViolation(
+                f"诉求金额 {claim} 超出客服权限 {limit}，请升级主管复核（降额不能绕过）"
+            )
+        # 仅对「真的要打款」的裁决生效：驳回是 0 元，不属于降额
+        discounted = approved > 0 and claim > 0 and approved < claim and approved / claim < Decimal("0.7")
+        if discounted and len((note or "").strip()) < 10:
+            raise BusinessRuleViolation(
+                f"本次打款 {approved} 低于诉求 {claim} 的 70%，必须在裁决理由中说明原因（≥10 字）"
+            )
+
+    # ---------- 裁决提交 ----------
+
     async def submit_verdict(
         self,
         ticket_id: str,
@@ -226,6 +267,9 @@ class ReviewService:
                 actor_role=cs.role,
                 reason=verdict_note,
             )
+
+        # ---- 权限闸门：看「诉求」而不是「打款额」，堵住「降额即绕审」 ----
+        self._check_cs_authority(ticket, cs, approved, verdict_note)
 
         # ---- 放款前先完成物流动作（未发货→取消发货 / 在途→拦截）----
         if sol.is_approve and sol != VerdictSolution.APPROVE_RETURN_REFUND:
