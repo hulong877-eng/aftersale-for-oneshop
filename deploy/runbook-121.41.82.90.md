@@ -323,3 +323,111 @@ docker stats --no-stream     # 看内存/CPU 占用
 ```
 
 本套服务常驻内存约 1.2–1.6G（MySQL 400M + RabbitMQ 300M + app/worker 各 150M + 其余），2G 内存机器建议关掉或调小 MySQL 的 `innodb_buffer_pool_size`。
+
+---
+
+## 12. 多个服务共用同一个依赖（nginx / MySQL / Redis / RabbitMQ）
+
+**核心结论：端口才是硬冲突，进程/容器本身不冲突。** 共享依赖分三层处理——入口共享、数据共享、运行时隔离。
+
+### 12.1 反向代理（nginx）：一个入口分发给多个服务
+
+不要让每个服务各占 80/443；让 nginx 唯一持有入口，按域名或路径转发。
+
+```nginx
+# /etc/nginx/conf.d/aftersale.conf
+upstream aftersale_app {
+    server 127.0.0.1:18000;      # 我们（宿主端口，见 11.3）
+    keepalive 16;
+}
+
+server {
+    listen 80;
+    server_name aftersale.example.com;     # 关键：用域名区分，不要用端口区分
+
+    client_max_body_size 8m;
+    proxy_read_timeout 120s;               # Agent 取证可能几秒到几十秒，别用默认 60s
+
+    location / {
+        proxy_pass http://aftersale_app;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_buffering off;               # 若以后接流式输出，必须关缓冲
+    }
+}
+```
+
+已有服务同理，各自一个 `server_name` / 一个 `conf.d/*.conf`，互不改动。改完 `sudo nginx -t && sudo systemctl reload nginx`（**reload 不中断现有连接，不要用 restart**）。
+
+> 注意：本项目内嵌 UI 走同域名 `/ui/`，无需单独配置；`/metrics` 建议只允许内网访问：
+> ```nginx
+> location /metrics { allow 127.0.0.1; allow 10.0.0.0/8; deny all; proxy_pass http://aftersale_app; }
+> ```
+
+### 12.2 Redis：共享实例 + 逻辑隔离
+
+一个 Redis 可被多个服务用，但要隔离 **db index 或 key 前缀**，并防止互相驱逐：
+
+```bash
+# 我们的服务用 db 1（默认是 0）
+REDIS_URL=redis://:密码@127.0.0.1:6379/1
+```
+
+规则：
+
+1. **不要 `FLUSHALL`**，只能用 `FLUSHDB` 且确认在正确的 db 上；生产建议直接禁用：`rename-command FLUSHALL ""`。
+2. `maxmemory-policy` 用 `volatile-lru`（只淘汰带 TTL 的 key），本项目的限流/锁/缓存都带 TTL，不会误伤别人的持久化 key。
+3. 内存吃紧时给各服务约定配额，靠 key 前缀 + 监控（`INFO memory`）盯。
+4. 若对方用 db 0 且 key 无前缀，我们换 db index 是最省事的隔离；反之若必须共用 db，给本项目所有 key 加前缀（需改代码，当前未做）。
+
+### 12.3 MySQL：共享实例 + 独立库 + 最小权限
+
+```sql
+CREATE DATABASE aftersale DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+CREATE USER 'aftersale'@'127.0.0.1' IDENTIFIED BY '强密码';
+GRANT SELECT, INSERT, UPDATE, DELETE, CREATE, ALTER, INDEX, REFERENCES ON aftersale.* TO 'aftersale'@'127.0.0.1';
+FLUSH PRIVILEGES;
+```
+
+要点：
+
+- **不要共用 root**，也不要把权限给到 `*.*`（迁移需要 DDL，但只限本库）。
+- 连接数：`max_connections` 是全局的，本项目 app/worker 各约 5–10 连接，先算总量再调。
+- 字符集统一 `utf8mb4`，时区在同一实例内必须一致（本项目按 UTC naive 存储）。
+- 大版本必须一致：本项目要求 MySQL 8（`asyncmy` + `caching_sha2_password`）。
+
+### 12.4 RabbitMQ：共享实例 + 独立 vhost
+
+```bash
+rabbitmqctl add_vhost aftersale
+rabbitmqctl add_user aftersale '强密码'
+rabbitmqctl set_permissions -p aftersale aftersale ".*" ".*" ".*"
+# 连接串
+RABBITMQ_URL=amqp://aftersale:密码@127.0.0.1:5672/aftersale
+```
+
+- vhost 隔离队列/交换机命名空间，比只靠前缀更彻底。
+- 本项目另有 `MQ_PREFIX`（`specs.py`），可用于同 vhost 内再加一层前缀——vhost + 前缀双保险，e2e 就跑在前缀 `e2e_` 下。
+- 注意 `MQ_PREFIX` 是**导入期常量**，改了要重启 app 与 worker。
+
+### 12.5 运行时依赖（Python 包）：不要共享环境
+
+两个服务共用一套 venv 是典型的坑：A 升级 `pydantic` 会把 B 弄挂。正确做法：
+
+- 每服务独立 venv（`/srv/a/.venv`、`/srv/b/.venv`），或各自容器；
+- 版本用 lock 文件锁死（本项目用 `requirements.lock`）；
+- 依赖冲突时优先拆容器，而不是在系统 Python 里凑版本。
+
+### 12.6 共享的代价（要心里有数）
+
+| 风险 | 说明 | 缓解 |
+|---|---|---|
+| 单点故障 | nginx / Redis / MySQL 挂了，两个服务一起挂 | 入口至少配进程守护；数据层做备份 |
+| 升级窗口 | 共享库升级要同时考虑两个服务 | 先灰度一个服务，观察后再升另一个 |
+| 资源争抢 | 一方打满连接数/内存，另一方被拖死 | 连接池上限、Redis 配额、MySQL 用户级限流 |
+| 配置误伤 | 改 nginx 一处语法错，全部站点 502 | 每次 `nginx -t` 后再 reload，配置入版本库 |
+| 故障定位变难 | 两个服务日志混在一起 | 日志按服务分文件/分容器，加请求 ID |
+
+**什么时候不该共享**：数据库大版本不一致、合规要求物理隔离、一方有明显突发流量、或者任何一方不能被另一个的故障带走。
