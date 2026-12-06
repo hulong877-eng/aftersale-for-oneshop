@@ -1,0 +1,104 @@
+# 部署手册（单机 Docker Compose）
+
+> 目标：一台 Linux 服务器（推荐 2C4G，Ubuntu 22.04），一条命令拉起全部依赖与应用。
+> 适用场景：演示 / 内网单机部署。生产多实例需要额外的负载均衡与 MQ 高可用方案，不在本手册范围。
+
+---
+
+## 一、服务器准备
+
+```bash
+# 1. 安装 Docker 与 compose 插件（Ubuntu 示例）
+curl -fsSL https://get.docker.com | sh
+sudo usermod -aG docker $USER && newgrp docker
+docker compose version
+
+# 2. 放行端口（只需对外暴露 8000；其余端口建议只在本机/内网）
+sudo ufw allow 8000/tcp
+```
+
+> 不要对公网暴露 3306 / 6379 / 5672 / 15672：它们没有认证加固。
+
+## 二、拉代码与配置
+
+```bash
+git clone https://github.com/hulong877-eng/aftersale-for-oneshop.git
+cd aftersale-for-oneshop/deploy
+
+cp .env.prod.example .env
+# 必须修改：DB_URL 密码、RABBITMQ_URL 密码、JWT_SECRET、LLM_API_KEY、FUND_CALLBACK_SIGN_SECRET
+vim .env
+```
+
+生成随机密钥：
+
+```bash
+python3 -c "import secrets;print(secrets.token_urlsafe(48))"
+```
+
+## 三、启动
+
+```bash
+docker compose up -d --build
+docker compose ps
+docker compose logs -f app        # 观察 alembic 迁移与启动
+```
+
+`app` 容器启动时会先执行 `alembic upgrade head`（`RUN_MIGRATIONS=1`），worker 与 mock 不执行，避免并发迁移。
+
+## 四、验证
+
+```bash
+curl -fsS http://127.0.0.1:8000/healthz        # {"status":"ok"}
+curl -fsS http://127.0.0.1:8000/readyz         # 依赖探活（DB 必须通）
+curl -fsS http://127.0.0.1:8000/metrics | head # Prometheus 指标
+```
+
+浏览器打开 `http://<服务器IP>:8000/ui/`：买家端、客服台、运营台。
+
+冒烟路径：
+
+1. 买家登录 → 订单列表 → 申请售后 → 提交
+2. 客服台领取 → 看卷宗 → 同意 → 观察状态流转
+3. 运营台确认熔断级别正常、对账无差异
+
+## 五、日常运维
+
+```bash
+docker compose logs -f worker          # 消费者 + 定时任务
+docker compose restart app worker      # 重启
+docker compose down                    # 停止（保留数据卷）
+docker compose down -v                 # 连数据一起删（危险）
+```
+
+**数据备份**（MySQL）：
+
+```bash
+docker compose exec mysql mysqldump -uroot -p"$MYSQL_ROOT_PASSWORD" aftersale \
+  | gzip > backup-$(date +%F).sql.gz
+```
+
+**升级**：
+
+```bash
+git pull
+cd deploy && docker compose up -d --build   # app 重启时自动迁移
+```
+
+## 六、排障速查
+
+| 现象 | 排查 |
+|---|---|
+| `readyz` 返回 503 | DB 未就绪：`docker compose logs mysql`，确认健康检查通过 |
+| 创建工单返回 503 `DEPENDENCY_UNAVAILABLE` | Redis 不可用（限流/防重是 fail-closed 设计）：`docker compose logs redis` |
+| 工单停在「已受理」 | `docker compose logs worker`；查看 outbox 是否堆积（`/metrics` 的 outbox 指标） |
+| 事件进死信 | 管理接口 `GET /admin/outbox/dead` 查看，修复后 `POST /admin/outbox/{event_id}/retry` |
+| 页面样式错乱 | 浏览器缓存：静态资源带版本号，强制刷新一次 |
+
+## 七、安全清单（上线前逐条确认）
+
+- [ ] `JWT_SECRET` / `FUND_CALLBACK_SIGN_SECRET` / DB / MQ 密码全部换掉
+- [ ] `DEV_AUTH_ENABLED=false`（prod 环境开启会直接启动失败，这是有意的）
+- [ ] 只暴露 8000；3306/6379/5672/15672 不对外
+- [ ] 服务器开启自动安全更新；定期 `docker compose pull` 更新基础镜像
+- [ ] 备份任务已配置（上面第五节的 mysqldump 可挂 cron）

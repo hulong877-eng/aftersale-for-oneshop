@@ -7,6 +7,9 @@ services:
       - "8000:8000"
     env_file:
       - .env
+    environment:
+      # 仅 app 容器执行 alembic upgrade，避免多容器并发迁移
+      RUN_MIGRATIONS: "1"
     depends_on:
       mysql:
         condition: service_healthy

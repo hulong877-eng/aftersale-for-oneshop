@@ -14,6 +14,7 @@ from app.core.logging import get_logger, setup_logging
 from app.domain.exceptions import (
     BusinessRuleViolation,
     DomainException,
+    ExternalDependencyException,
     ForbiddenException,
     IllegalTransitionException,
     OptimisticLockException,
@@ -50,6 +51,20 @@ def _register_exception_handlers(app: FastAPI) -> None:
         return JSONResponse(
             status_code=_DOMAIN_STATUS.get(type(exc), 400),
             content={"code": exc.code, "message": exc.message, "detail": exc.detail},
+        )
+
+    @app.exception_handler(ExternalDependencyException)
+    async def dependency_handler(request: Request, exc: ExternalDependencyException) -> JSONResponse:
+        """依赖不可用 → 503（此前落到兜底 500，客户端会当成"服务端 bug"重试风暴）"""
+        system_errors_total.labels(layer="dependency").inc()
+        log.warning("dependency unavailable (%s) on %s: %s", exc.dependency, request.url.path, exc)
+        return JSONResponse(
+            status_code=503,
+            content={
+                "code": "DEPENDENCY_UNAVAILABLE",
+                "message": f"依赖服务暂不可用（{exc.dependency}），请稍后重试",
+                "detail": {"dependency": exc.dependency, "retryable": exc.retryable},
+            },
         )
 
     @app.exception_handler(IntegrityError)

@@ -62,7 +62,7 @@ deploy/             # Docker Compose / Dockerfile / 环境变量模板
 
 ## 快速开始
 
-### 方式一：本地开发（SQLite，零外部依赖）
+### 方式一：本地开发（SQLite + 本机 Redis）
 
 ```bash
 python -m venv .venv && .\.venv\Scripts\activate      # Windows
@@ -76,6 +76,15 @@ python -m app.consumers.worker                        # 消费者 + 定时任务
 ```
 
 打开 <http://127.0.0.1:8000/ui/> 即可演示；接口文档见 <http://127.0.0.1:8000/docs>。
+> **Redis 是必需的**：限流、防重、分布式锁都是 fail-closed 设计（Redis 不可用时创建工单直接返回 503 `DEPENDENCY_UNAVAILABLE`），
+> 这是有意为之——风控失效时宁可拒绝也不放行。无 Docker 时可先起一个便携版：
+>
+> ```bash
+> # Windows（下载后解压到任意目录）
+> redis-server.exe --port 6379
+> # Linux: sudo apt install redis-server && sudo systemctl start redis
+> ```
+
 
 ### 方式二：完整环境（MySQL + Redis + RabbitMQ）
 

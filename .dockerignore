@@ -1,0 +1,20 @@
+# 构建上下文排除项：避免把本地库/虚拟环境/日志打进镜像
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.git/
+.github/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.db
+*.db-shm
+*.db-wal
+*.log
+out/
+data/
+docs/
+tests/
+scripts/

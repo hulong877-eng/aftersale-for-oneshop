@@ -6,12 +6,18 @@ ENV PYTHONUNBUFFERED=1 \
 
 WORKDIR /srv/app
 
-COPY pyproject.toml README.md ./
+# 依赖元数据与源码（migrations 必须带上，否则容器里跑不了 alembic）
+COPY pyproject.toml README.md alembic.ini ./
 COPY app ./app
 COPY mock_upstream ./mock_upstream
+COPY migrations ./migrations
 
 RUN pip install --no-cache-dir .
 
+COPY deploy/entrypoint.sh /usr/local/bin/entrypoint.sh
+RUN chmod +x /usr/local/bin/entrypoint.sh
+
 EXPOSE 8000
 
+ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
