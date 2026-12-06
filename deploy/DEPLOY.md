@@ -102,3 +102,45 @@ cd deploy && docker compose up -d --build   # app 重启时自动迁移
 - [ ] 只暴露 8000；3306/6379/5672/15672 不对外
 - [ ] 服务器开启自动安全更新；定期 `docker compose pull` 更新基础镜像
 - [ ] 备份任务已配置（上面第五节的 mysqldump 可挂 cron）
+
+---
+
+## 八、备用方案：无 Docker（systemd + 本机 MySQL/Redis/RabbitMQ）
+
+适用于服务器装不了 Docker 的情况：
+
+```bash
+# 1. 依赖
+sudo apt install -y python3.11 python3.11-venv mysql-server redis-server rabbitmq-server
+
+# 2. 代码与虚拟环境
+git clone https://github.com/hulong877-eng/aftersale-for-oneshop.git /srv/aftersale
+cd /srv/aftersale && python3.11 -m venv .venv && .venv/bin/pip install -r requirements.lock
+
+# 3. 配置
+cp deploy/.env.prod.example .env   # 改 DB_URL 指向 127.0.0.1、Redis/RabbitMQ 本机地址
+.venv/bin/alembic upgrade head
+
+# 4. systemd 单元（app 与 worker 各一份）
+sudo tee /etc/systemd/system/aftersale-app.service >/dev/null <<'EOF'
+[Unit]
+Description=aftersale app
+After=network.target mysql.service redis-server.service rabbitmq-server.service
+
+[Service]
+WorkingDirectory=/srv/aftersale
+EnvironmentFile=/srv/aftersale/.env
+ExecStart=/srv/aftersale/.venv/bin/uvicorn app.main:app --host 0.0.0.0 --port 8000
+Restart=always
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
+sudo systemctl daemon-reload
+sudo systemctl enable --now aftersale-app
+```
+
+worker 单元同上，把 `ExecStart` 换成 `.venv/bin/python -m app.consumers.worker`，单元名改为 `aftersale-worker`。
+
+> 迁移只跑一次（`.venv/bin/alembic upgrade head`），不要放进两个服务的 `ExecStart`，否则并发迁移会互相锁表。
