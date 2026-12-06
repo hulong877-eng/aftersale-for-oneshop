@@ -1,7 +1,7 @@
 """风控端路由：用户画像/风险标记/规则配置/风控大盘（docs/03 §7.1）"""
 from typing import Annotated
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -93,12 +93,29 @@ async def update_rule(
     from app.domain.exceptions import BusinessRuleViolation
     from app.modules.risk.rule_config_repo import RiskRuleRepository
 
+    # 变更前快照：用于「谁把上限从 100 改成 10000」这类事后追溯
+    before_rules = await RiskRuleRepository().get_effective(session)
+    old = before_rules.get(rule_code) or {}
     try:
         row = await RiskRuleRepository().upsert(
             session, rule_code, enabled=payload.enabled, params=payload.params
         )
     except KeyError:
         raise BusinessRuleViolation(f"未知规则: {rule_code}") from None
+
+    from app.infrastructure.models import RiskRuleChangeModel
+
+    session.add(
+        RiskRuleChangeModel(
+            rule_code=rule_code,
+            old_params=old.get("params"),
+            new_params=row.params,
+            old_enabled=int(bool(old.get("enabled", 1))) if old else None,
+            new_enabled=int(bool(row.enabled)),
+            changed_by=user.user_id,
+            note=f"规则 {rule_code} 变更",
+        )
+    )
     await session.commit()  # 先落库再响应
     return Ok(
         data={"rule_code": row.rule_code, "enabled": bool(row.enabled), "params": row.params}
@@ -148,5 +165,40 @@ async def risk_dashboard(
             }
             if eval_row
             else None,
+        }
+    )
+
+
+@router.get("/rules/{rule_code}/changes", response_model=Ok)
+async def rule_changes(
+    rule_code: str,
+    user: Annotated[Actor, Depends(_risk_roles)],
+    session: Annotated[AsyncSession, Depends(get_session)],
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
+) -> Ok:
+    """规则变更历史：谁、何时、旧值→新值（审计追溯）"""
+    from sqlalchemy import select as _select
+
+    from app.infrastructure.models import RiskRuleChangeModel as _RC
+
+    rows = list(
+        await session.scalars(
+            _select(_RC).where(_RC.rule_code == rule_code).order_by(_RC.id.desc()).limit(limit)
+        )
+    )
+    return Ok(
+        data={
+            "items": [
+                {
+                    "changed_by": r.changed_by,
+                    "changed_at": r.changed_at.isoformat() if r.changed_at else None,
+                    "old_params": r.old_params,
+                    "new_params": r.new_params,
+                    "old_enabled": r.old_enabled,
+                    "new_enabled": r.new_enabled,
+                    "note": r.note,
+                }
+                for r in rows
+            ]
         }
     )

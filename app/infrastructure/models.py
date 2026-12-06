@@ -423,6 +423,22 @@ class RiskRuleConfigModel(Base):
     updated_at: Mapped[datetime] = mapped_column(DT, default=utcnow_naive, onupdate=utcnow_naive)
 
 
+class RiskRuleChangeModel(Base):
+    """规则阈值变更留痕：谁、何时、把什么从多少改成多少（事后追责用）"""
+
+    __tablename__ = "risk_rule_change"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    rule_code: Mapped[str] = mapped_column(String(32), index=True)
+    old_params: Mapped[dict | None] = mapped_column(JSON)
+    new_params: Mapped[dict | None] = mapped_column(JSON)
+    old_enabled: Mapped[bool | None] = mapped_column(Integer)
+    new_enabled: Mapped[bool | None] = mapped_column(Integer)
+    changed_by: Mapped[str] = mapped_column(String(32))
+    note: Mapped[str | None] = mapped_column(String(200))
+    changed_at: Mapped[datetime] = mapped_column(DT, default=utcnow_naive, index=True)
+
+
 class EvalReportModel(Base):
     """LLM 评估报告（一致率/转人工率/错判数，滚动 24h，评估任务每小时更新）"""
 
