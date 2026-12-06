@@ -190,6 +190,29 @@ class ReviewService:
         raise BusinessRuleViolation(f"非法复核动作: {action}")
 
 
+
+    async def _escalate_to_supervisor(
+        self,
+        ticket: Ticket,
+        cs: Actor,
+        before: dict,
+        approved: Decimal,
+        note: str | None,
+    ) -> Ticket:
+        """金额超出客服权限：升级主管审批（保留原裁决意图，不降额、不拒绝）。"""
+        ticket.transition(TicketStatus.EXPERT_REVIEW, cs.user_id, cs.role)
+        await self.repo.persist(self.session, ticket)
+        await record_audit(
+            self.session,
+            ticket,
+            "APPROVAL_ESCALATED",
+            cs,
+            before=before,
+            note=f"申请退款 {approved} 超出客服单笔权限，已转主管审批；客服备注：{note or '-'}",
+        )
+        await self.session.flush()
+        return ticket
+
     # ---------- 客服权限（诉求维度） ----------
 
     def _check_cs_authority(
@@ -264,6 +287,11 @@ class ReviewService:
             VerdictSolution.APPROVE_RETURN_REFUND,
         ):
             approved = self._validate_approve_amount(ticket, amount)
+            # 金额超出客服单笔权限时：不是拒绝退款，而是把单子交给主管批（业务上允许全退）
+            single_max = Decimal(str(get_settings().risk.single_payout_max))
+            if cs.role is OperatorRole.CS and approved > single_max:
+                return await self._escalate_to_supervisor(ticket, cs, before, approved, verdict_note)
+
             # 人工通道与自动通道共用同一资金守门：硬红线不因角色/通道而失效
             await PayoutGuard(self.session).authorize(
                 ticket,

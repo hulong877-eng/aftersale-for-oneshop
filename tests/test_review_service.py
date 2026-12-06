@@ -113,18 +113,17 @@ async def test_review_reject_and_upgrade(session):
     assert t2.status == TicketStatus.EXPERT_REVIEW
 
 
-async def test_amount_cap_is_hard_for_every_role(session):
-    pub = FakePublisher()
+async def test_over_limit_escalates_instead_of_rejecting(session):
+    """超出客服单笔权限时：升级主管（允许全退），而不是拒绝退款"""
     tid = await setup_reviewable(session, claim_amount=150.0)
-    svc = ReviewService(session, pub)
+    svc = ReviewService(session, FakePublisher())
     await svc.claim(tid, cs("cs_01"))
-    # 单笔上限是资损红线，不因客服/风控角色而变化
-    with pytest.raises(PayoutGuardRejected):
-        await svc.review(tid, cs("cs_01"), "approve", Decimal("150.00"), None, None)
-    with pytest.raises(PayoutGuardRejected):
-        await svc.review(tid, risk("risk_01"), "approve", Decimal("150.00"), "专家豁免", None)
-    t = await TicketRepository().get(session, tid)
-    assert t.status == TicketStatus.PENDING_REVIEW
+    t = await svc.review(tid, cs("cs_01"), "approve", Decimal("150.00"), "同意全额退款", None)
+    assert t.status is TicketStatus.EXPERT_REVIEW, "应转主管审批，而不是报错"
+
+    # 主管（风控）可以批，且不受客服单笔限额约束
+    t2 = await svc.review(tid, risk("risk_01"), "approve", Decimal("150.00"), "专家复核同意全额", None)
+    assert t2.status is not TicketStatus.PENDING_REVIEW
 
 
 async def test_review_non_reviewable_state_rejected(session):
@@ -176,15 +175,19 @@ async def test_discount_over_30_percent_needs_reason(session):
 
 
 async def test_admin_can_approve_over_cs_limit(session):
-    """主管（ADMIN）可以裁决超出客服权限的诉求；但单笔资损红线仍不可突破"""
-    tid = await setup_reviewable(session, claim_amount=150.0)
+    """主管可以批准超出客服权限的金额（199 全退是业务常态，不应被系统禁止）"""
+    tid = await setup_reviewable(session, claim_amount=199.0)
     svc = ReviewService(session, FakePublisher())
-    # 超出单笔红线（100）依然被资金守门拒绝，任何角色都不行
-    with pytest.raises(PayoutGuardRejected):
-        await svc.review(tid, admin("admin_01"), "approve", Decimal("150.00"), "主管同意全额", None)
-    # 主管可以在红线内裁决（客服则因诉求超 200 之外还会被诉求闸门拦）
-    t = await svc.review(tid, admin("admin_01"), "approve", Decimal("99.00"), "主管复核：按折旧后 99 元赔付", None)
+    t = await svc.review(tid, admin("admin_01"), "approve", Decimal("199.00"), "主管复核同意全额退款", None)
     assert t.status is not TicketStatus.PENDING_REVIEW
+
+
+async def test_payout_above_order_paid_is_still_rejected(session):
+    """真正的硬边界：不能超过订单实付（防多退）"""
+    tid = await setup_reviewable(session, claim_amount=260.0)
+    svc = ReviewService(session, FakePublisher())
+    with pytest.raises(PayoutGuardRejected):
+        await svc.review(tid, admin("admin_01"), "approve", Decimal("260.00"), "主管想多退", None)
 
 
 async def test_discount_below_half_requires_supervisor(session):

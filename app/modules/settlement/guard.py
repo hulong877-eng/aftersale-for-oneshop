@@ -9,6 +9,7 @@ from decimal import Decimal
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import get_settings
 from app.domain.enums import OperatorRole, RiskLevel
 from app.domain.exceptions import PayoutGuardRejected
 from app.domain.ticket.ticket import Ticket
@@ -95,11 +96,21 @@ class PayoutGuard:
                 )
             )
 
-        if amount > single_max:
+        # R1 不再是「禁止退款」，而是「谁有权批」：
+        # 客服超过单笔阈值 → 由主管审批；主管超过更高阈值 → 由风控/财务双签。
+        supervisor_max = _decimal(get_settings().risk.supervisor_payout_max)
+        if amount > supervisor_max:
             hits.append(
                 RuleHit(
-                    "R1_SINGLE_MAX", "单笔赔付超出硬上限", RiskLevel.HIGH,
-                    f"授权金额 {amount} > 上限 {single_max}",
+                    "R1_SINGLE_MAX", "超出主管审批上限，需风控/财务双签", RiskLevel.HIGH,
+                    f"授权金额 {amount} > 主管上限 {supervisor_max}",
+                )
+            )
+        elif amount > single_max and (actor_role is None or actor_role is OperatorRole.CS):
+            hits.append(
+                RuleHit(
+                    "R1_NEEDS_SUPERVISOR", "超出客服单笔权限，需主管审批", RiskLevel.HIGH,
+                    f"授权金额 {amount} > 客服上限 {single_max}",
                 )
             )
         if amount > paid:

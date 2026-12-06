@@ -197,7 +197,7 @@ async def test_rule_hits_audited_and_risk_profile_updated(session):
     )
     assert audit is not None
     codes = [h["code"] for h in (audit.rule_hits_json or [])]
-    assert "R1_SINGLE_MAX" in codes
+    assert "R1_NEEDS_SUPERVISOR" in codes  # R1 现在是「需主管审批」而不是硬拒绝
     assert "R2_OVER_PAID" in codes  # 150 > 59.9 双命中
 
     risk = await UserRiskRepository().get(session, "buyer_1")
