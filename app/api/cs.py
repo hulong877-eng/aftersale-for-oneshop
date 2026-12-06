@@ -296,3 +296,41 @@ async def logistics_waive(
     )
     await session.commit()
     return Ok(data={"ticket_id": ticket_id, "waived": len(rows)})
+
+
+@router.get("/high-risk", response_model=Ok)
+async def high_risk_list(
+    user: Annotated[Actor, Depends(_cs_roles)],
+    session: Annotated[AsyncSession, Depends(get_session)],
+    limit: Annotated[int, Query(ge=1, le=200)] = 50,
+) -> Ok:
+    """高危复核清单：按标记筛选（数据仍在主表，不复制）"""
+    from sqlalchemy import select as _select
+
+    from app.infrastructure.models import TicketModel as _TM
+
+    rows = list(
+        await session.scalars(
+            _select(_TM)
+            .where(_TM.is_high_risk == 1)
+            .order_by(_TM.updated_at.desc())
+            .limit(limit)
+        )
+    )
+    return Ok(
+        data={
+            "items": [
+                {
+                    "ticket_id": r.ticket_id,
+                    "order_id": r.order_id,
+                    "buyer_id": r.buyer_id,
+                    "claim_amount": str(r.claim_amount),
+                    "status": r.lifecycle,
+                    "risk_source": r.risk_source,
+                    "expert_flag": bool(r.expert_flag),
+                    "updated_at": r.updated_at.isoformat() if r.updated_at else None,
+                }
+                for r in rows
+            ]
+        }
+    )
