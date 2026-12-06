@@ -4,7 +4,7 @@ services:
       context: ..
       dockerfile: deploy/Dockerfile
     ports:
-      - "8000:8000"
+      - "8080:8000"   # 宿主机 8080（云安全组已放行），容器内仍是 8000
     env_file:
       - .env
     environment:

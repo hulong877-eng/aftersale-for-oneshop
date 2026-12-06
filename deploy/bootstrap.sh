@@ -52,7 +52,7 @@ docker compose -f deploy/docker-compose.yml up -d --build
 
 echo "[bootstrap] 等待 app 就绪 ..."
 for i in $(seq 1 60); do
-  code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8000/readyz || true)
+  code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/readyz || true)
   if [ "$code" = "200" ]; then
     echo "[bootstrap] readyz=200，部署成功"
     break
@@ -62,4 +62,4 @@ for i in $(seq 1 60); do
 done
 
 docker compose -f deploy/docker-compose.yml ps
-echo "[bootstrap] 访问 http://<服务器IP>:8000/ui/"
+echo "[bootstrap] 访问 http://<服务器IP>:8080/ui/"
