@@ -154,6 +154,29 @@ async def aggregate_detail(
         }
     detail["agent"] = agent_block
 
+    # 审批/裁决留痕：谁在什么时候、以什么理由批了这笔钱（主管复核与事后追溯都要看）
+    trail_rows = list(
+        await session.scalars(
+            _select(AuditLogModel)
+            .where(AuditLogModel.ticket_id == ticket_id)
+            .order_by(AuditLogModel.seq_no.desc())
+            .limit(30)
+        )
+    )
+    detail["audit_trail"] = [
+        {
+            "seq": row.seq_no,
+            "action": row.action,
+            "actor": row.operator_id,
+            "role": row.operator_role,
+            "note": row.note,
+            "at": row.created_at.isoformat() if row.created_at else None,
+            "approval": row.action
+            in ("APPROVAL_ESCALATED", "VERDICT_SUBMITTED", "MANUAL_REVIEW", "APPEAL_ESCALATED"),
+        }
+        for row in trail_rows
+    ]
+
     # 退货履约（仅退货退款）
     from app.modules.fulfillment.returns import ReturnService
 

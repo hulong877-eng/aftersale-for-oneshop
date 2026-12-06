@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>售后 · 主管复核台</title>
+<link rel="stylesheet" href="style.css?v=20261206a">
+<style>
+  body{background:#f5f6f8}
+  .wrap{max-width:1180px;margin:0 auto;padding:20px}
+  .top{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}
+  .top h1{font-size:18px;margin:0}
+  .top .who{font-size:13px;color:#666}
+  .cols{display:grid;grid-template-columns:360px 1fr;gap:16px}
+  .panel{background:#fff;border:1px solid #e6e8eb;border-radius:10px;padding:14px}
+  .item{padding:10px;border:1px solid #eceef1;border-radius:8px;margin-bottom:8px;cursor:pointer}
+  .item:hover{border-color:#4b7bec}
+  .item.active{border-color:#4b7bec;background:#f2f6ff}
+  .item .tid{font-family:ui-monospace,Menlo,monospace;font-size:13px}
+  .item .meta{font-size:12px;color:#777;margin-top:4px}
+  .tag{display:inline-block;font-size:11px;padding:1px 6px;border-radius:10px;background:#fff3e0;color:#b26a00;margin-left:6px}
+  .trail{margin-top:10px;border-top:1px dashed #e6e8eb;padding-top:10px}
+  .trail h3{font-size:13px;margin:0 0 8px}
+  .trail .row{font-size:12px;color:#444;padding:4px 0;border-bottom:1px dotted #f0f1f3}
+  .trail .row.approval{color:#1a7f37}
+  .trail .who{color:#888}
+  .actions{margin-top:12px;display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap}
+  .actions input,.actions textarea{font-size:13px}
+  .muted{color:#888;font-size:13px}
+  .err{color:#c7254e;font-size:13px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <h1>主管复核台 <span class="muted">（客服升级上来的工单）</span></h1>
+    <div class="who" id="who">未登录</div>
+  </div>
+
+  <div class="panel" id="loginPanel">
+    <div class="muted">用主管账号登录（admin_ 前缀）</div>
+    <div style="margin-top:8px;display:flex;gap:8px">
+      <input id="name" placeholder="admin_01" value="admin_01" style="padding:6px 8px">
+      <button onclick="login()">登录</button>
+    </div>
+    <div class="err" id="loginErr"></div>
+  </div>
+
+  <div class="cols" id="main" style="display:none">
+    <div class="panel">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+        <strong>待主管裁决</strong>
+        <button class="ghost" onclick="loadList()">刷新</button>
+      </div>
+      <div id="list"></div>
+    </div>
+    <div class="panel">
+      <div id="detail" class="muted">左侧选择一张工单</div>
+    </div>
+  </div>
+</div>
+
+<script>
+const API = "/api/v1";
+let TOKEN = null;
+
+async function call(path, method = "GET", body = null) {
+  const headers = { "Content-Type": "application/json" };
+  if (TOKEN) headers.Authorization = "Bearer " + TOKEN;
+  const res = await fetch(API + path, {
+    method, headers, body: body ? JSON.stringify(body) : null,
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.message || data.detail || ("HTTP " + res.status));
+  return data.data !== undefined ? data.data : data;
+}
+
+async function login() {
+  const name = document.getElementById("name").value.trim();
+  const err = document.getElementById("loginErr");
+  err.textContent = "";
+  try {
+    const d = await call("/auth/dev/staff-token", "POST", { username: name });
+    TOKEN = d.access_token;
+    document.getElementById("who").textContent = name + "（已登录）";
+    document.getElementById("loginPanel").style.display = "none";
+    document.getElementById("main").style.display = "grid";
+    await loadList();
+  } catch (e) {
+    err.textContent = "登录失败：" + e.message;
+  }
+}
+
+async function loadList() {
+  const box = document.getElementById("list");
+  box.innerHTML = '<div class="muted">加载中…</div>';
+  try {
+    const d = await call("/cs/todos?status=EXPERT_REVIEW&limit=50");
+    const items = d.items || [];
+    if (!items.length) {
+      box.innerHTML = '<div class="muted">暂无待主管裁决的工单</div>';
+      return;
+    }
+    box.innerHTML = items.map((t) => `
+      <div class="item" data-id="${t.ticket_id}" onclick="pick('${t.ticket_id}')">
+        <div class="tid">${t.ticket_id}<span class="tag">待主管</span></div>
+        <div class="meta">订单 ${t.order_id} · 诉求 ${t.claim_amount} · 风险 ${t.risk_level || "-"}</div>
+      </div>`).join("");
+  } catch (e) {
+    box.innerHTML = '<div class="err">加载失败：' + e.message + "</div>";
+  }
+}
+
+async function pick(id) {
+  document.querySelectorAll(".item").forEach((el) => {
+    el.classList.toggle("active", el.dataset.id === id);
+  });
+  const box = document.getElementById("detail");
+  box.innerHTML = '<div class="muted">加载中…</div>';
+  try {
+    const d = await call("/cs/tickets/" + id);
+    const t = d.ticket || {};
+    const trail = (d.audit_trail || []).map((r) => `
+      <div class="row ${r.approval ? "approval" : ""}">
+        <b>${r.action}</b> · <span class="who">${r.actor}（${r.role}）</span>
+        ${r.at ? " · " + r.at.replace("T", " ").slice(0, 19) : ""}
+        ${r.note ? "<br>" + r.note : ""}
+      </div>`).join("") || '<div class="muted">暂无记录</div>';
+
+    box.innerHTML = `
+      <div><strong>${t.ticket_id}</strong> · 状态 ${t.status} · 诉求 ${t.claim_amount}</div>
+      <div class="muted" style="margin-top:6px">订单 ${t.order_id} · 买家 ${t.buyer_id}</div>
+      <div class="trail"><h3>审批 / 裁决留痕</h3>${trail}</div>
+      <div class="actions">
+        <label>金额 <input id="amount" value="${t.claim_amount}" style="width:90px"></label>
+        <label>理由 <textarea id="note" rows="2" style="width:320px" placeholder="主管复核意见（必填）"></textarea></label>
+      </div>
+      <div class="actions">
+        <button onclick="decide('${t.ticket_id}', 'APPROVE_REFUND_ONLY')">同意退款</button>
+        <button class="ghost" onclick="decide('${t.ticket_id}', 'REJECT')">驳回</button>
+      </div>
+      <div class="err" id="decideErr"></div>`;
+  } catch (e) {
+    box.innerHTML = '<div class="err">加载失败：' + e.message + "</div>";
+  }
+}
+
+async function decide(id, solution) {
+  const amount = document.getElementById("amount").value;
+  const note = document.getElementById("note").value.trim();
+  const err = document.getElementById("decideErr");
+  err.textContent = "";
+  if (!note) { err.textContent = "请填写复核意见"; return; }
+  try {
+    await call("/cs/tickets/" + id + "/verdict", "POST", {
+      verdict_solution: solution,
+      verdict_note: note,
+      amount: solution === "REJECT" ? null : amount,
+    });
+    await loadList();
+    await pick(id);
+  } catch (e) {
+    err.textContent = "提交失败：" + e.message;
+  }
+}
+</script>
+</body>
+</html>
