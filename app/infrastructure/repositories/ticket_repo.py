@@ -35,7 +35,9 @@ _OPEN_LIFECYCLES = (
 _REVIEW_QUEUES = (QueueStatus.CS.value, QueueStatus.EXPERT.value)
 
 # 托管列：由 DB/独立任务维护，不随聚合根写入（persist 自动 values 会跳过）
-_MANAGED_COLUMNS = frozenset({"ticket_id", "archived_at"})
+_MANAGED_COLUMNS = frozenset(
+    {"ticket_id", "archived_at", "is_high_risk", "risk_source", "expert_flag"}
+)
 
 
 def _to_naive(dt: datetime) -> datetime:
@@ -73,6 +75,9 @@ def to_model(t: Ticket) -> TicketModel:
         logistics_no=t.logistics_no,
         is_manual_logistics=int(t.is_manual_logistics),
         risk_tags=t.risk_tags,
+        is_high_risk=int(t.is_high_risk or 0),
+        risk_source=t.risk_source,
+        expert_flag=int(t.expert_flag or 0),
         lifecycle=_v(t.lifecycle),
         queue=_v(t.queue),
         fund_state=_v(t.fund_state),

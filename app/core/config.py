@@ -32,6 +32,7 @@ class RiskSettings(BaseSettings):
     single_payout_max: float = 100.0  # 单笔赔付阈值（资损红线，任何通道都不得突破）
     cs_claim_limit: float = 200.0  # 客服可自行裁决的「诉求金额」上限，超出必须主管复核
     supervisor_payout_max: float = 5000.0
+    high_risk_amount: float = 3000.0  # 超过该金额的审批自动打高危标记
     blacklist_operators: str = "admin_01"  # 允许增删黑名单的账号（逗号分隔，最小权限）  # 主管单笔上限；再高须风控/财务双签
     daily_payout_max: float = 300.0  # 用户当日累计赔付上限
     appeal_max: int = 2  # 申诉次数阈值，超过升级专家

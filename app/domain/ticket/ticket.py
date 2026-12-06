@@ -108,6 +108,9 @@ class Ticket:
     trace_id: str = ""
     audit_seq: int = 0
     audit_head_hash: str = AUDIT_GENESIS_HASH
+    is_high_risk: int = 0
+    risk_source: str | None = None
+    expert_flag: int = 0
     expire_time: datetime | None = None
     final_close_reason: str | None = None
     version: int = 0

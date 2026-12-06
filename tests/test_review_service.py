@@ -207,3 +207,34 @@ async def test_closed_ticket_rejects_any_verdict(session):
     await svc.review(tid, cs("cs_01"), "reject", None, "证据不足", None)  # 关单
     with pytest.raises(BusinessRuleViolation):
         await svc.review(tid, cs("cs_01"), "approve", Decimal("10.00"), "想再批一次", None)
+
+
+async def test_large_amount_marks_high_risk(session):
+    """大额审批自动打高危标记（来源可追溯）"""
+    from sqlalchemy import select
+
+    from app.infrastructure.models import TicketModel
+
+    from app.core.config import get_settings
+
+    object.__setattr__(get_settings().risk, "high_risk_amount", 100.0)  # 测试用低阈值
+    tid = await setup_reviewable(session, claim_amount=199.0)
+    svc = ReviewService(session, FakePublisher())
+    await svc.review(tid, admin("admin_01"), "approve", Decimal("199.00"), "主管复核同意全额", None)
+    row = await session.scalar(select(TicketModel).where(TicketModel.ticket_id == tid))
+    assert row.is_high_risk == 1
+    assert row.risk_source == "LARGE_AMOUNT"
+
+
+async def test_expert_flag_action(session):
+    """主管可标记待专家，不改变裁决结论"""
+    from sqlalchemy import select
+
+    from app.infrastructure.models import TicketModel
+
+    tid = await setup_reviewable(session, claim_amount=59.9)
+    svc = ReviewService(session, FakePublisher())
+    await svc.claim(tid, cs("cs_01"))
+    await svc.review(tid, admin("admin_01"), "expert", None, "疑难争议，请资深复核", None)
+    row = await session.scalar(select(TicketModel).where(TicketModel.ticket_id == tid))
+    assert row.expert_flag == 1

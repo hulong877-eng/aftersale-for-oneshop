@@ -66,6 +66,10 @@ class TicketModel(Base):
     logistics_no: Mapped[str | None] = mapped_column(String(64))
     is_manual_logistics: Mapped[int] = mapped_column(Integer, default=0)  # 用户手填物流（可信度低）
     # ---- 分诊/风控标记区 ----
+    # 兜底标记：高危（覆盖拦截/大额/黑名单）与专家复核
+    is_high_risk: Mapped[int] = mapped_column(Integer, default=0, index=True)
+    risk_source: Mapped[str | None] = mapped_column(String(32))
+    expert_flag: Mapped[int] = mapped_column(Integer, default=0, index=True)
     risk_tags: Mapped[list | None] = mapped_column(JSON)  # 质保外/重复申请/大额索赔/高危投诉
     # 正交状态字段：生命周期 / 队列 / 资金 / 关单结论，各自独立索引与独立流转规则
     lifecycle: Mapped[str] = mapped_column(

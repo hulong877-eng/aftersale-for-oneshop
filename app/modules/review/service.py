@@ -184,6 +184,24 @@ class ReviewService:
             return await self.submit_verdict(
                 ticket_id, cs, VerdictSolution.REJECT, note or "复核驳回", labels=labels
             )
+        if action == "expert":
+            ticket = await self._require_reviewable(ticket_id)
+            self._check_access(ticket, cs)
+            self._assert_operable(ticket)
+            before = ticket.snapshot()
+            from sqlalchemy import update as _update
+
+            from app.infrastructure.models import TicketModel as _TM
+
+            await self.session.execute(
+                _update(_TM).where(_TM.ticket_id == ticket_id).values(expert_flag=1)
+            )
+            await record_audit(
+                self.session, ticket, "EXPERT_FLAGGED", cs,
+                before=before, note=note or "标记待专家复核（仅高亮，不新增队列）",
+            )
+            await self.session.flush()
+            return ticket
         if action == "upgrade":
             return await self.submit_verdict(
                 ticket_id, cs, VerdictSolution.ESCALATE_LAW, note or "升级专家", labels=labels
@@ -313,6 +331,24 @@ class ReviewService:
 
         # ---- 权限闸门：看「诉求」而不是「打款额」，堵住「降额即绕审」 ----
         self._check_cs_authority(ticket, cs, approved, verdict_note)
+
+        # ---- 高危标记（托管列，不参与 persist；事后可抽查）----
+        threshold = Decimal(str(get_settings().risk.high_risk_amount))
+        if approved >= threshold and approved > 0:
+            source = "OVERRIDE_RISK_BLOCK" if (ticket.appeal_count or 0) > 0 else "LARGE_AMOUNT"
+            from sqlalchemy import update as _update
+
+            from app.infrastructure.models import TicketModel as _TM
+
+            await self.session.execute(
+                _update(_TM)
+                .where(_TM.ticket_id == ticket.ticket_id)
+                .values(is_high_risk=1, risk_source=source)
+            )
+            await record_audit(
+                self.session, ticket, "HIGH_RISK_MARKED", cs,
+                before=before, note=f"高危标记 {source}：金额 {approved}",
+            )
 
         # ---- 放款前先完成物流动作（未发货→取消发货 / 在途→拦截）----
         if sol.is_approve and sol != VerdictSolution.APPROVE_RETURN_REFUND:
