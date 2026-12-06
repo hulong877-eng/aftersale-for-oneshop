@@ -18,7 +18,7 @@
     <div class="row">
       <div class="field"><label>工号</label><input id="staffName" value="cs_01" class="w160"></div>
       <button onclick="login()">登录</button>
-      <span class="hint">客服工作台固定 CS 角色；CS 只能看到分配给自己的工单（风控/运营请到「<a href="expert.html" style="margin-right:12px">主管复核台</a>运营后台」）</span>
+      <span class="hint">客服工作台固定 CS 角色；CS 只能看到分配给自己的工单（风控/运营请到「<a id="expertLink" href="expert.html" style="display:none;margin-right:12px">主管复核台</a>运营后台」）</span>
     </div>
   </div>
   </div>
@@ -149,6 +149,12 @@
 <script>
 let TOKEN = null, ROLE = null, POLL = null;
 
+/* 只有主管账号（admin 前缀，服务端按前缀授予 ADMIN）才显示「主管复核台」入口 */
+function syncExpertLink(name) {
+  const link = document.getElementById("expertLink");
+  if (link) link.style.display = (name || "").toLowerCase().startsWith("admin") ? "" : "none";
+}
+
 function enterApp(name) {
   document.getElementById("loginCard").style.display = "none";
   document.getElementById("todoCard").style.display = "block";
@@ -170,6 +176,7 @@ function login() {
       saveSession("aftersale_staff_CS", { name, role: ROLE, token: TOKEN });
       enterApp(name);
       toast("登录成功（" + name + " / " + ROLE + "）");
+    syncExpertLink(name);
     })
     .catch((e) => toast(e.message, true));
 }
