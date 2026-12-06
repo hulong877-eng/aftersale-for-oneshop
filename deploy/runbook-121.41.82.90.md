@@ -190,3 +190,136 @@ docker compose ps --format '{{.Name}} {{.State}}'
 ```
 
 我据此确认部署是否真的成功，再补遗漏。
+
+---
+
+## 11. 服务器上已有别的服务：先共存，再考虑停
+
+> **原则：能共存就不要停。** 停未知服务可能连带停掉别人的依赖（数据库/网关/监控），而且恢复要靠你记得原命令。
+
+### 11.1 先摸清现状（只读，不改任何东西）
+
+```bash
+# 谁在占端口
+sudo ss -tlnp | grep -E ':(80|443|8000|8001|3306|6379|5672|15672|9090)\b' || echo "目标端口都空闲"
+
+# 有没有 docker 容器在跑
+docker ps --format 'table {{.Names}}\t{{.Image}}\t{{.Ports}}\t{{.Status}}'
+
+# 有没有 systemd 服务（非 docker 部署的服务）
+systemctl list-units --type=service --state=running --no-pager | head -30
+```
+
+### 11.2 判断要不要停
+
+| 情况 | 处理 |
+|---|---|
+| 占的是 **80/443**（nginx 等），我们只用 8000 | **不用停**，共存 |
+| 占的是 **3306/6379/5672**（已有 MySQL/Redis/RabbitMQ） | 两种选择：①把我们的服务改到别的端口（11.3）；②直接复用已有的（11.4） |
+| 占的是 **8000** | 把我们改到 18000（11.3），不动它 |
+| 占的是 **9090**（Prometheus） | 把我们的 Prometheus 端口改掉，或直接注释掉该服务 |
+
+### 11.3 共存方案：换端口 + 独立项目名（推荐）
+
+在 `deploy/.env` 里加一行，给 compose 一个独立项目名（容器名、网络、数据卷都会自动加前缀，互不影响）：
+
+```bash
+echo 'COMPOSE_PROJECT_NAME=aftersale' >> deploy/.env
+```
+
+再改宿主机端口映射（只改左边，容器内端口不动）。`deploy/docker-compose.yml`：
+
+```yaml
+services:
+  app:
+    ports: ["18000:8000"]        # 原来是 8000:8000
+  mock:
+    ports: ["18001:8001"]
+  mysql:
+    ports: ["13306:3306"]
+  redis:
+    ports: ["16379:6379"]
+  rabbitmq:
+    ports: ["15673:5672", "25672:15672"]
+  prometheus:
+    ports: ["19090:9090"]
+```
+
+改完：
+
+```bash
+docker compose -p aftersale up -d --build
+curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:18000/readyz
+```
+
+> 应用与依赖之间走 compose 内部网络（`mysql:3306`），所以宿主机端口改了**不影响**应用连接，只影响你在宿主机上访问它们。
+
+### 11.4 复用已有 MySQL/Redis/RabbitMQ
+
+如果服务器上已有稳定的 MySQL/Redis/MQ，比再跑一套更省资源。做法：
+
+1. `deploy/.env` 把地址指向宿主机已有实例（注意 compose 里 `depends_on` 要去掉对应服务）：
+
+```bash
+DB_URL=mysql+asyncmy://aftersale:密码@host.docker.internal:3306/aftersale?charset=utf8mb4
+REDIS_URL=redis://host.docker.internal:6379/0
+RABBITMQ_URL=amqp://user:pass@host.docker.internal:5672/
+```
+
+2. Linux 上 `host.docker.internal` 需要在 compose 里加：
+
+```yaml
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+```
+
+3. 在已有 MySQL 里建库与账号（**不要**直接给 root）：
+
+```sql
+CREATE DATABASE aftersale DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+CREATE USER 'aftersale'@'%' IDENTIFIED BY '强密码';
+GRANT ALL PRIVILEGES ON aftersale.* TO 'aftersale'@'%';
+FLUSH PRIVILEGES;
+```
+
+4. 迁移会由 app 容器自动执行；首次务必确认 `alembic upgrade head` 成功（`docker compose logs app`）。
+
+### 11.5 如果确实要停掉那个服务
+
+**只在 11.2 判定为端口冲突、且你确认它不重要时**才做。
+
+```bash
+# ① 先记下它是什么、原来怎么起的（这行一定要留档）
+systemctl status <服务名> --no-pager
+sudo systemctl cat <服务名> | head -40
+# 或 docker 的：
+docker inspect <容器名> --format '{{.Config.Cmd}} {{.HostConfig.RestartPolicy.Name}}'
+
+# ② 优雅停止（不要用 kill -9）
+sudo systemctl stop <服务名>
+# 或
+docker stop <容器名>
+
+# ③ 确认端口已释放
+sudo ss -tlnp | grep -E ':(8000|3306|6379|5672)\b' || echo "已释放"
+
+# ④ 确认真的不需要开机自启时才禁用（不确定就别 disable）
+# sudo systemctl disable <服务名>
+```
+
+**恢复办法**（记在便签上）：
+
+```bash
+sudo systemctl start <服务名>      # 或 docker start <容器名>
+```
+
+> 停之前问自己一句：这台机器上还有别人依赖它吗？如果答不上来，就走 11.3 共存。
+
+### 11.6 停掉之后资源够不够
+
+```bash
+free -m && df -h /
+docker stats --no-stream     # 看内存/CPU 占用
+```
+
+本套服务常驻内存约 1.2–1.6G（MySQL 400M + RabbitMQ 300M + app/worker 各 150M + 其余），2G 内存机器建议关掉或调小 MySQL 的 `innodb_buffer_pool_size`。
