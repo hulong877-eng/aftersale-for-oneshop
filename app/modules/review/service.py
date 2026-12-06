@@ -16,6 +16,7 @@ from app.domain.enums import (
     EventType,
     FinalResult,
     FreightBear,
+    LifecycleStatus,
     OperatorRole,
     RiskLevel,
     TicketStatus,
@@ -257,6 +258,14 @@ class ReviewService:
 
     # ---------- 裁决提交 ----------
 
+
+    def _assert_operable(self, ticket: Ticket) -> None:
+        """终态兜底：已关单的工单任何审批/修改一律拒绝（不依赖前端按钮隐藏）。"""
+        if ticket.lifecycle is LifecycleStatus.CLOSED:
+            raise BusinessRuleViolation(
+                f"工单已关闭（{ticket.close_result}），不允许再审批或修改"
+            )
+
     async def submit_verdict(
         self,
         ticket_id: str,
@@ -276,6 +285,7 @@ class ReviewService:
         """
         ticket = await self._require_reviewable(ticket_id)
         self._check_access(ticket, cs)
+        self._assert_operable(ticket)
         before = ticket.snapshot()
         sol = verdict_solution
 

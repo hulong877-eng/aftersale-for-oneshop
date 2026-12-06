@@ -197,3 +197,13 @@ async def test_discount_below_half_requires_supervisor(session):
     await svc.claim(tid, cs("cs_01"))
     with pytest.raises(BusinessRuleViolation):
         await svc.review(tid, cs("cs_01"), "approve", Decimal("19.00"), "客户同意只退 19 元，剩余视为折旧", None)
+
+
+async def test_closed_ticket_rejects_any_verdict(session):
+    """终态互斥：已关单的工单，任何审批动作都要被拒绝（不依赖前端禁用按钮）"""
+    tid = await setup_reviewable(session, claim_amount=59.9)
+    svc = ReviewService(session, FakePublisher())
+    await svc.claim(tid, cs("cs_01"))
+    await svc.review(tid, cs("cs_01"), "reject", None, "证据不足", None)  # 关单
+    with pytest.raises(BusinessRuleViolation):
+        await svc.review(tid, cs("cs_01"), "approve", Decimal("10.00"), "想再批一次", None)

@@ -7,8 +7,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_publisher, require_roles
 from app.api.schemas import Ok, RiskMarkRequest
+from app.core.config import get_settings
 from app.domain.actor import Actor
 from app.domain.enums import OperatorRole
+from app.domain.exceptions import BusinessRuleViolation, ForbiddenException
 from app.infrastructure.db import get_session
 from app.infrastructure.events import EventPublisher
 from app.modules.risk.user_risk_repo import UserRiskRepository
@@ -43,6 +45,13 @@ async def mark_user(
     session: Annotated[AsyncSession, Depends(get_session)],
     publisher: Annotated[EventPublisher, Depends(get_publisher)],
 ) -> Ok:
+    # 最小权限：黑名单/豁免只允许指定账号操作，且必须写理由（事后可审计）
+    allowed = {s.strip() for s in get_settings().risk.blacklist_operators.split(",") if s.strip()}
+    if user.user_id not in allowed:
+        raise ForbiddenException("当前账号无黑名单操作权限（仅指定主管可操作）")
+    if not (payload.note or "").strip():
+        raise BusinessRuleViolation("黑名单变更必须填写原因，便于事后审计")
+
     repo = UserRiskRepository()
     if payload.action == "whitelist":
         # 豁免：清除黑名单/薅羊毛标记
