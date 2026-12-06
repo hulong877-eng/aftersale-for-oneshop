@@ -185,3 +185,12 @@ async def test_admin_can_approve_over_cs_limit(session):
     # 主管可以在红线内裁决（客服则因诉求超 200 之外还会被诉求闸门拦）
     t = await svc.review(tid, admin("admin_01"), "approve", Decimal("99.00"), "主管复核：按折旧后 99 元赔付", None)
     assert t.status is not TicketStatus.PENDING_REVIEW
+
+
+async def test_discount_below_half_requires_supervisor(session):
+    """199 降到 19 这种"改判级"降额，写理由也不行，必须主管"""
+    tid = await setup_reviewable(session, claim_amount=199.0)
+    svc = ReviewService(session, FakePublisher())
+    await svc.claim(tid, cs("cs_01"))
+    with pytest.raises(BusinessRuleViolation):
+        await svc.review(tid, cs("cs_01"), "approve", Decimal("19.00"), "客户同意只退 19 元，剩余视为折旧", None)

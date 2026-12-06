@@ -221,6 +221,11 @@ class ReviewService:
                 f"诉求金额 {claim} 超出客服权限 {limit}，请升级主管复核（降额不能绕过）"
             )
         # 仅对「真的要打款」的裁决生效：驳回是 0 元，不属于降额
+        if approved > 0 and claim > 0 and approved / claim < Decimal("0.5"):
+            # 降到诉求的一半以下，不是"让步"而是"改判"，必须主管拍板
+            raise BusinessRuleViolation(
+                f"本次打款 {approved} 不足诉求 {claim} 的 50%，降幅过大，需升级主管复核"
+            )
         discounted = approved > 0 and claim > 0 and approved < claim and approved / claim < Decimal("0.7")
         if discounted and len((note or "").strip()) < 10:
             raise BusinessRuleViolation(
