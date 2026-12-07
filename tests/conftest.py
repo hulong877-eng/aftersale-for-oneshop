@@ -6,6 +6,7 @@ import pytest
 import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+from sqlalchemy.pool import NullPool
 
 import app.infrastructure.redis_store as rs_mod
 from app.core.config import Settings
@@ -37,7 +38,9 @@ async def session_factory(tmp_path):
     """
     test_db = os.environ.get("TEST_DB_URL")
     if test_db:
-        engine = create_async_engine(test_db)
+        # NullPool：不池化连接，避免 asyncmy 后台任务在函数级事件循环关闭后残留
+        # （"Event loop is closed" 的来源），MySQL 集成测试用不到连接复用。
+        engine = create_async_engine(test_db, poolclass=NullPool)
         async with engine.begin() as conn:
             # MySQL 外键约束下 drop_all 可能因表依赖顺序报错：显式关 FK 再重建
             from sqlalchemy import text
