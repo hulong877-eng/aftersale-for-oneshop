@@ -19,6 +19,7 @@ class DomainEvent:
     payload: dict[str, Any] = field(default_factory=dict)
     event_id: str = field(default_factory=lambda: uuid4().hex)
     occurred_at: datetime = field(default_factory=_utcnow)
+    trace_id: str | None = None  # 全链路关联号（工单 trace_id），贯穿 API→MQ→Worker→LLM
 
     @property
     def routing_key(self) -> str:
@@ -30,6 +31,7 @@ class DomainEvent:
             "event_id": self.event_id,
             "event_type": self.event_type.value,
             "ticket_id": self.ticket_id,
+            "trace_id": self.trace_id or self.ticket_id,
             "payload": self.payload,
             "occurred_at": self.occurred_at.isoformat(),
         }

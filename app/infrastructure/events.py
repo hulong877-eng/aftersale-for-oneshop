@@ -55,6 +55,7 @@ class RabbitMQPublisher:
             body=json.dumps(event.to_message(), ensure_ascii=False).encode(),
             content_type="application/json",
             delivery_mode=aio_pika.DeliveryMode.PERSISTENT,
+            headers={"trace_id": event.trace_id or event.ticket_id},
         )
         await exchange.publish(message, routing_key=routing_key or event.routing_key)
 

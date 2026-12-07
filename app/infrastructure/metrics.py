@@ -37,6 +37,9 @@ llm_duration_seconds = Histogram(
 circuit_level = Gauge("aftersale_circuit_level", "当前熔断等级 0-3")
 
 # 异常分层（docs/03 §7 异常分层：业务/外部/系统/熔断）
+dead_letter_total = Counter(
+    "aftersale_dead_letter_total", "死信消息总量（MQ reject / outbox 死事件）", ["source"]
+)
 system_errors_total = Counter(
     "aftersale_system_errors_total", "系统异常计数（按分层）", ["layer"]
 )  # layer: business/external/system/circuit

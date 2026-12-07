@@ -78,6 +78,9 @@ async def deliver_pending(
                 # 可能把已复核的工单打回旧状态。直接死信，人工排查重投。
                 row.attempts += 1
                 row.dead_lettered_at = now
+                from app.infrastructure.metrics import dead_letter_total
+
+                dead_letter_total.labels(source="outbox_invalid").inc()
                 log.error("outbox row has invalid occurred_at, dead-lettered event=%s", row.event_id)
                 continue
             event = DomainEvent(
@@ -85,7 +88,8 @@ async def deliver_pending(
                 row.ticket_id,
                 event_id=row.event_id,
                 payload=message.get("payload", {}),
-                **({"occurred_at": occurred} if occurred else {}),
+                trace_id=message.get("trace_id"),
+                occurred_at=occurred,
             )
             await publisher.publish(event, routing_key=row.routing_key)
         except Exception as exc:
@@ -96,8 +100,11 @@ async def deliver_pending(
                 "outbox deliver failed event=%s attempts=%s err=%s", row.event_id, row.attempts, exc
             )
             if row.attempts >= MAX_ATTEMPTS:
+                from app.infrastructure.metrics import dead_letter_total
+
                 row.dead_lettered_at = now  # 转死事件：等人工重投，不再自动重试
-                log.error("outbox event dead-lettered event=%s", row.event_id)
+                dead_letter_total.labels(source="outbox").inc()
+                log.error("outbox event dead-lettered event=%s ticket=%s", row.event_id, row.ticket_id)
             continue
         row.sent_at = now
         sent += 1

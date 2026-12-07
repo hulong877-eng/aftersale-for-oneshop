@@ -92,9 +92,12 @@ async def _retry_or_dlx(
     """统一可重试失败处理：延迟重投（有限次数）→ 超限进死信队列"""
     retry = _retry_count(message)
     if retry >= MAX_RETRY:
+        from app.infrastructure.metrics import dead_letter_total
+
+        dead_letter_total.labels(source=spec.name).inc()
         log.error(
-            "event rejected to DLX event=%s ticket=%s retries=%d err=%s",
-            event.event_type, event.ticket_id, retry, exc,
+            "event rejected to DLX event=%s ticket=%s trace=%s retries=%d err=%s",
+            event.event_type, event.ticket_id, event.trace_id, retry, exc,
         )
         await message.reject(requeue=False)  # → aftersale.dlx → q.dlx
         return

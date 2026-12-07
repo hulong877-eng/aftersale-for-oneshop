@@ -44,6 +44,7 @@ def parse_event(body: bytes) -> DomainEvent:
         payload=data.get("payload", {}),
         event_id=data["event_id"],
         occurred_at=datetime.fromisoformat(data["occurred_at"]),
+        trace_id=data.get("trace_id"),
     )
 
 
