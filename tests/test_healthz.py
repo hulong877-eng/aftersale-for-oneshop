@@ -20,6 +20,7 @@ async def test_healthz(client):
     assert resp.json()["status"] == "ok"
 
 
+@pytest.mark.mysql
 async def test_readyz(client):
     resp = await client.get("/readyz")
     assert resp.status_code == 200

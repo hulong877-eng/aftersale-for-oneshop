@@ -6,6 +6,7 @@
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
+import pytest
 from sqlalchemy import select
 
 from app.domain.enums import ClaimType, OperatorRole, TicketStatus
@@ -260,6 +261,7 @@ async def test_unknown_buyer_degrades_not_stuck(session):
     assert refreshed.status is TicketStatus.PENDING_REVIEW, "应转人工而不是停在 INIT"
 
 
+@pytest.mark.mysql
 async def test_failed_handler_does_not_consume_event(session):
     """处理抛异常时不能残留幂等标记：否则重试会被去重挡住（静默丢事件）"""
     from app.consumers.handlers import _guard
@@ -291,6 +293,7 @@ async def test_failed_handler_does_not_consume_event(session):
         assert await _guard(s, event, "q.info_verify") is False, "成功标记后重复投递应跳过"
 
 
+@pytest.mark.mysql
 async def test_dedup_mark_is_idempotent(session):
     """重复 mark 不抛异常（insert-ignore），避免并发投递把事务搞中毒"""
     from app.infrastructure.db import unit_of_work

@@ -45,6 +45,9 @@ include = ["app*", "mock_upstream*"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]
+markers = [
+    "mysql: 需要真实 MySQL（lint-test 用 -m \"not mysql\" 跳过，mysql-test job 专门跑）",
+]
 # 不再全局屏蔽 PytestUnraisableExceptionWarning：资源泄漏/连接未关闭是真实信号，
 # 已在 conftest 的 session_factory 中正确 dispose engine（见 tests/conftest.py）。
 filterwarnings = [
