@@ -29,7 +29,7 @@ async def main(password: str) -> None:
     engine = create_async_engine(url)
     total = {"buyer_account": 0, "sys_user": 0}
     async with engine.begin() as conn:
-        for table, id_col in (("buyer_account", "buyer_id"), ("sys_user", "username")):
+        for table in ("buyer_account", "sys_user"):
             result = await conn.execute(
                 text(f"UPDATE `{table}` SET password_hash = :h"),
                 {"h": digest},
