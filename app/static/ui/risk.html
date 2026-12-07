@@ -10,20 +10,20 @@
 <div class="wrap">
   <div class="top">
     <h1>风控台 <span class="muted">（只否决/打标，不批钱）</span></h1>
-    <div><a href="ops.html" style="margin-right:12px;font-size:13px">运营台</a><span class="muted" id="who">未登录</span></div>
+    <div><a href="ops.html" class="top-link">运营台</a><span class="muted" id="who">未登录</span></div>
   </div>
 
   <div class="panel" id="loginPanel">
     <div class="muted">用风控账号 + 密码登录</div>
-    <div class="row" style="margin-top:8px">
-      <input id="name" value="risk_01" style="padding:6px 8px">
-      <input id="password" type="password" value="123456" style="padding:6px 8px">
+    <div class="row" class="mt8">
+      <input id="name" value="risk_01" >
+      <input id="password" type="password" value="123456" >
       <button class="primary" onclick="login()">登录</button>
     </div>
     <div class="err" id="loginErr"></div>
   </div>
 
-  <div id="main" style="display:none">
+  <div id="main" class="hidden">
     <div class="panel">
       <h2>风险看板</h2>
       <div class="kv" id="dash"></div>
@@ -32,13 +32,13 @@
     <div class="panel">
       <h2>买家画像 / 黑名单</h2>
       <div class="row">
-        <input id="buyer" placeholder="buyer_0001" style="padding:6px 8px">
+        <input id="buyer" placeholder="buyer_0001" >
         <button onclick="loadUser()">查询</button>
         <button onclick="mark('blacklist')">拉黑</button>
         <button onclick="mark('whitelist')">豁免</button>
-        <input id="note" placeholder="变更原因（必填）" style="padding:6px 8px;width:240px">
+        <input id="note" placeholder="变更原因（必填）" class="w240">
       </div>
-      <div id="userBox" class="muted" style="margin-top:10px">输入买家 ID 查询</div>
+      <div id="userBox" class="muted" class="mt10">输入买家 ID 查询</div>
     </div>
 
     <div class="panel">
@@ -49,10 +49,10 @@
     <div class="panel">
       <h2>规则变更历史</h2>
       <div class="row">
-        <input id="ruleCode" value="R1_SINGLE_MAX" style="padding:6px 8px">
+        <input id="ruleCode" value="R1_SINGLE_MAX" >
         <button onclick="loadChanges()">查询</button>
       </div>
-      <div id="changes" class="muted" style="margin-top:10px"></div>
+      <div id="changes" class="muted" class="mt10"></div>
     </div>
 
     <div class="err" id="opErr"></div>
@@ -158,7 +158,7 @@ async function loadChanges() {
     const d = await api(`/risk/rules/${code}/changes?limit=20`);
     const items = d.items || [];
     box.innerHTML = items.length
-      ? items.map((r) => `<div style="border-bottom:1px dotted #eee;padding:5px 0">
+      ? items.map((r) => `<div class="trail-item">
           <b>${r.changed_by}</b> · ${(r.changed_at || "").replace("T", " ").slice(0, 19)}<br>
           旧 ${JSON.stringify(r.old_params || {})} → 新 ${JSON.stringify(r.new_params || {})}</div>`).join("")
       : "暂无变更记录";

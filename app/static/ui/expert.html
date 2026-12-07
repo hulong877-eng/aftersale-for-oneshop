@@ -10,27 +10,27 @@
 <div class="wrap">
   <div class="top">
     <h1>主管复核台</h1>
-    <div><a href="ops.html" style="margin-right:12px;font-size:13px">运营台</a><span class="muted" id="who">未登录</span></div>
+    <div><a href="ops.html" class="top-link">运营台</a><span class="muted" id="who">未登录</span></div>
   </div>
 
   <div class="panel" id="loginPanel">
     <div class="muted">用主管账号 + 密码登录</div>
-    <div style="margin-top:8px;display:flex;gap:8px">
-      <input id="name" value="admin_01" style="padding:6px 8px">
-      <input id="password" type="password" value="123456" style="padding:6px 8px">
+    <div class="login-inline">
+      <input id="name" value="admin_01" >
+      <input id="password" type="password" value="123456" >
       <button onclick="login()">登录</button>
     </div>
     <div class="err" id="loginErr"></div>
   </div>
 
-  <div id="main" style="display:none">
+  <div id="main" class="hidden">
     <div class="tabs">
       <button id="tabExpert" class="active" onclick="switchTab('expert')">待主管裁决</button>
       <button id="tabRisk" onclick="switchTab('risk')">高危清单</button>
     </div>
     <div class="cols">
       <div class="panel">
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+        <div class="row-between">
           <strong id="listTitle">待主管裁决</strong>
           <button onclick="loadList()">刷新</button>
         </div>
@@ -137,13 +137,13 @@ async function pick(id) {
 
     box.innerHTML = `
       <div><strong>${t.ticket_id}</strong> · 状态 ${t.status} · 诉求 ${t.claim_amount}${badges.join("")}</div>
-      <div class="muted" style="margin-top:6px">订单 ${t.order_id} · 买家 ${t.buyer_id}</div>
+      <div class="muted" class="mt6">订单 ${t.order_id} · 买家 ${t.buyer_id}</div>
       <div class="trail"><h3>审批 / 裁决留痕</h3>${trail}</div>
-      <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap">
-        <label>金额 <input id="amount" value="${t.claim_amount}" style="width:90px"></label>
-        <input id="note" placeholder="复核意见（必填）" style="width:360px;padding:6px 8px">
+      <div class="row mt12">
+        <label>金额 <input id="amount" value="${t.claim_amount}" class="w90"></label>
+        <input id="note" placeholder="复核意见（必填）" class="w360">
       </div>
-      <div style="margin-top:10px;display:flex;gap:8px">
+      <div class="row mt10">
         <button onclick="decide('${t.ticket_id}','APPROVE_REFUND_ONLY')">同意退款</button>
         <button onclick="decide('${t.ticket_id}','REJECT')">驳回</button>
         <button onclick="flagExpert('${t.ticket_id}')">标记待专家</button>

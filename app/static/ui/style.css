@@ -437,3 +437,11 @@ pre.json {
 @media (prefers-reduced-motion: reduce) {
   * { animation-duration: .01ms !important; transition-duration: .01ms !important; }
 }
+
+.mt12 { margin-top: 12px; }
+.w240 { width: 240px; }
+.w360 { width: 360px; }
+.row-between { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; flex-wrap: wrap; gap: 8px; }
+.trail-item { border-bottom: 1px dotted var(--line); padding: 5px 0; font-size: 12.5px; }
+.top-link { margin-right: 12px; font-size: 13px; }
+

@@ -15,15 +15,15 @@
 
   <div class="panel" id="loginPanel">
     <div class="muted">用财务账号 + 密码登录</div>
-    <div style="margin-top:8px;display:flex;gap:8px">
-      <input id="name" value="fin_01" style="padding:6px 8px">
-      <input id="password" type="password" value="123456" style="padding:6px 8px">
+    <div class="login-inline">
+      <input id="name" value="fin_01" >
+      <input id="password" type="password" value="123456" >
       <button class="primary" onclick="login()">登录</button>
     </div>
     <div class="err" id="loginErr"></div>
   </div>
 
-  <div id="main" style="display:none">
+  <div id="main" class="hidden">
     <div class="panel">
       <h2>对账概览</h2>
       <div class="kv" id="summary"></div>
