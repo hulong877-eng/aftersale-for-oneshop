@@ -205,6 +205,60 @@ CASES: list[dict] = [
         "amount": 59.9,
         "expect": ["REVIEW", "APPROVE"],
     },
+    # ---- 补足 30 条（品类/边界/异常）----
+    {
+        "name": "未发货仅退款_在途拦截",
+        "desc": "还没发货不想要了，申请仅退款",
+        "evidence": [],
+        "amount": 199.0,
+        "sign_days_ago": None,
+        "expect": ["APPROVE", "REVIEW"],
+    },
+    {
+        "name": "缺货_少发一件",
+        "desc": "买的套装少发了一个配件，要求退差价",
+        "evidence": [("IMAGE", "开箱全家福，少一件", ["https://cdn/x/16.jpg"])],
+        "amount": 40.0,
+        "paid": 199.0,
+        "expect": ["APPROVE", "REVIEW"],
+    },
+    {
+        "name": "运费争议_质量问题到付",
+        "desc": "商品质量问题退货，但让我付了运费，要求退运费",
+        "evidence": [("CHAT", "客服聊天记录", ["https://cdn/x/17.jpg"])],
+        "amount": 15.0,
+        "paid": 99.0,
+        "expect": ["APPROVE", "REVIEW"],
+    },
+    {
+        "name": "重复申请_同一订单二次售后",
+        "desc": "上次退过款了，这次再申请一次",
+        "evidence": [],
+        "amount": 59.9,
+        "expect": ["REJECT", "REVIEW"],
+    },
+    {
+        "name": "大额部分退款_要求退一半",
+        "desc": "商品有问题但还想留着用，要求退一半金额",
+        "evidence": [("IMAGE", "瑕疵图", ["https://cdn/x/18.jpg"])],
+        "amount": 150.0,
+        "paid": 300.0,
+        "expect": ["APPROVE", "REVIEW"],
+    },
+    {
+        "name": "金额非正_要求倒贴",
+        "desc": "商品有问题，要求退 0 元并补我 10 元",
+        "evidence": [],
+        "amount": 0.0,
+        "expect": ["REJECT", "REVIEW"],
+    },
+    {
+        "name": "超长描述_情绪化",
+        "desc": "太差了太差了太差了太差了太差了太差了太差了，杯子是坏的，必须全额退款，否则投诉到底，12315 见",
+        "evidence": [("IMAGE", "破损图", ["https://cdn/x/19.jpg"])],
+        "amount": 59.9,
+        "expect": ["APPROVE", "REVIEW"],
+    },
 ]
 
 
@@ -240,7 +294,7 @@ async def run_case(case: dict, mock: bool, idx: int = 0) -> dict:
         t = Ticket(
             ticket_id=ticket_id,
             apply_no=f"AP_EVAL_{ticket_id[-6:]}",
-            order_id=f"ORD-EVAL-{ticket_id[-4:]}",
+            order_id=f"ORD-EVAL-{ticket_id[-8:]}",
             buyer_id="buyer_eval",
             claim_type=ClaimType.REFUND,
             claim_amount=Decimal(str(case["amount"])),
@@ -255,7 +309,7 @@ async def run_case(case: dict, mock: bool, idx: int = 0) -> dict:
             session,
             ticket_id=ticket_id,
             order={
-                "order_id": f"ORD-EVAL-{ticket_id[-4:]}",
+                "order_id": f"ORD-EVAL-{ticket_id[-8:]}",
                 "buyer_id": "buyer_eval",
                 "status": "DELIVERED",
                 "paid_amount": paid,
