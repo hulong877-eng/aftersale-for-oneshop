@@ -56,6 +56,7 @@ async def setup_reviewable(
         version=3,
     )
     await TicketRepository().add(session, t)
+    await session.flush()  # MySQL 强制外键：先落工单行，再加快照/证据（SQLite 不查所以此前未暴露）
     await OrderSnapshotRepository().add(
         session,
         t.ticket_id,
