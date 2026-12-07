@@ -123,7 +123,10 @@ async def reconcile_once(
                     )
                     await session.flush()
                 elif fund.retry_count < max_retry:
-                    # 重试需要回到 FUNDING（资金履约中），这是状态机白名单内的合法流转
+                    # FUND_FAILED = 资金侧**明确**返回失败（非网络错误）。重试需先把工单
+                    # 从 FUND_FAILED 迁回 FUNDING（_revive_failed_ticket，走聚合根+乐观锁），
+                    # 只有对账做得到；因此这条路径留在 reconcile，且按对账周期(300s)固定节流
+                    # ——比 INIT 的指数退避更保守，是刻意的（明确失败不宜高频自动重发）。
                     await _revive_failed_ticket(session, svc, ticket_model.ticket_id)
                     await fund_client.payout(
                         fund.fund_id,
@@ -132,7 +135,7 @@ async def reconcile_once(
                         f"{settings.callback_base_url}/api/v1/callback/fund",
                     )
                     fund.status = "PROCESSING"
-                    fund.retry_count += 1
+                    # 成功发出不算失败，retry_count 不累加（语义与 INIT 路径一致）
                     await session.flush()
                     stats["requeued"] += 1
                 else:
@@ -247,7 +250,7 @@ async def retry_due_payouts(
                 f"{settings.callback_base_url}/api/v1/callback/fund",
             )
             fund.status = "PROCESSING"
-            fund.retry_count += 1
+            # retry_count 语义 =「发起失败次数」：成功发出不算失败，不累加
             fund.next_retry_at = None  # 已发出：交给回调/对账收敛
             await session.flush()
             stats["requeued"] += 1

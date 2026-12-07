@@ -51,7 +51,7 @@ async def test_retry_due_resends_only_due_init(session):
     assert len(client.payout_calls) == 1
     await session.refresh(fund)
     assert fund.status == "PROCESSING"
-    assert fund.retry_count == 2
+    assert fund.retry_count == 1  # 成功发出不算失败，不累加
     assert fund.next_retry_at is None
     await session.refresh(future)
     assert future.status == "INIT"  # 未到期不动

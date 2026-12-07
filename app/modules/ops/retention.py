@@ -7,7 +7,7 @@
 - 审计日志**永不清理**（它是合规与复盘依据，只增不改）。
 """
 import logging
-from datetime import UTC, datetime, timedelta
+from datetime import timedelta
 from typing import Any, cast
 
 from sqlalchemy import delete, select
@@ -15,6 +15,7 @@ from sqlalchemy.engine import CursorResult
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
+from app.core.time import utc_now_naive
 from app.infrastructure.models import (
     TicketAgentRunModel,
     TicketAgentStepModel,
@@ -27,7 +28,7 @@ log = logging.getLogger(__name__)
 async def purge_old_records(session: AsyncSession) -> dict[str, int]:
     """清理已投递的 outbox 与已结束运行的 Agent 步骤，返回删除行数"""
     settings = get_settings()
-    now = datetime.now(UTC).replace(tzinfo=None)
+    now = utc_now_naive()
     outbox_days = int(getattr(settings, "retention_outbox_days", 7) or 7)
     step_days = int(getattr(settings, "retention_agent_step_days", 30) or 30)
 

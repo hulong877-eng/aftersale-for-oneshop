@@ -15,6 +15,7 @@ from decimal import Decimal
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.time import utc_now_naive
 from app.domain.actor import SYSTEM
 from app.domain.enums import EventType, RecommendAction, TicketStatus
 from app.domain.events import DomainEvent
@@ -83,7 +84,7 @@ class AgentService:
             round_no,
             model=getattr(self.llm, "model", None),
             prompt_version=f"agent-{DEFAULT_PROMPT_VERSION}",
-            deadline_at=datetime.now(UTC).replace(tzinfo=None)
+            deadline_at=utc_now_naive()
             + timedelta(seconds=budget.deadline_seconds),
         )
         if run.status in ("DONE", "FAILED", "SKIPPED"):

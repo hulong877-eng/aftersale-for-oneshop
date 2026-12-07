@@ -12,6 +12,7 @@ from sqlalchemy import and_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.time import utc_now_naive
 from app.domain.exceptions import OptimisticLockException, PayoutGuardRejected
 from app.infrastructure.models import SettlementLedgerModel, SettlementReservationModel
 
@@ -230,7 +231,7 @@ class SettlementRepository:
             )
         row.status = "CONFIRMED"
         row.fund_id = fund_id
-        row.confirmed_at = datetime.now(UTC).replace(tzinfo=None)
+        row.confirmed_at = utc_now_naive()
         await session.flush()
 
     async def release(
@@ -258,7 +259,7 @@ class SettlementRepository:
                 enforce_limit=False,
             )
         row.status = "RELEASED"
-        row.released_at = datetime.now(UTC).replace(tzinfo=None)
+        row.released_at = utc_now_naive()
         row.reason = reason
         await session.flush()
 
