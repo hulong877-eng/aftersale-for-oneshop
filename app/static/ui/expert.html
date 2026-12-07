@@ -40,9 +40,10 @@
   </div>
 
   <div class="panel" id="loginPanel">
-    <div class="muted">用主管账号登录（admin_ 前缀）</div>
+    <div class="muted">用主管账号 + 密码登录</div>
     <div style="margin-top:8px;display:flex;gap:8px">
       <input id="name" value="admin_01" style="padding:6px 8px">
+      <input id="password" type="password" value="123456" style="padding:6px 8px">
       <button onclick="login()">登录</button>
     </div>
     <div class="err" id="loginErr"></div>
@@ -82,10 +83,11 @@ async function call(path, method = "GET", body = null) {
 
 async function login() {
   const name = document.getElementById("name").value.trim();
+  const password = document.getElementById("password").value.trim();
   const err = document.getElementById("loginErr");
   err.textContent = "";
   try {
-    const d = await call("/auth/dev/staff-token", "POST", { username: name });
+    const d = await call("/auth/login", "POST", { username: name, password });
     TOKEN = d.access_token;
     localStorage.setItem(SKEY, JSON.stringify({ name, token: TOKEN }));
     document.getElementById("who").textContent = name + "（已登录）";

@@ -17,6 +17,7 @@
     <p class="sub">固定 ADMIN 角色：熔断开关 / 风险画像 / 资金对账</p>
     <div class="row">
       <div class="field"><label>工号</label><input id="staffName" value="admin_01" class="w200"></div>
+      <div class="field"><label>密码</label><input id="staffPassword" type="password" value="123456" class="w200"></div>
       <button onclick="login()">登录</button>
       <span class="hint">运营后台固定 ADMIN 角色（可操作熔断/风控/财务）；客服请到「客服工作台」</span>
     </div>
@@ -73,8 +74,9 @@ renderShell({ role: "ADMIN", user: null });
 
 function login() {
   const name = document.getElementById("staffName").value.trim();
+  const password = document.getElementById("staffPassword").value.trim();
   ROLE = "ADMIN";  // 运营后台固定 ADMIN（角色由页面决定，不由客户端下拉自选）
-  api("/auth/dev/staff-token", "POST", { username: name })  // 角色由服务端账号表/白名单决定
+  api("/auth/login", "POST", { username: name, password })
     .then((d) => {
       TOKEN = d.access_token;
       saveSession("aftersale_staff_ADMIN", { name, role: ROLE, token: TOKEN });

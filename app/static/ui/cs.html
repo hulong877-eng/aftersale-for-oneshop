@@ -17,6 +17,7 @@
     <p class="sub">演示环境使用工号快捷登录；登录后只能看到分配给自己的工单</p>
     <div class="row">
       <div class="field"><label>工号</label><input id="staffName" value="cs_01" class="w160"></div>
+      <div class="field"><label>密码</label><input id="staffPassword" type="password" value="123456" class="w160"></div>
       <button onclick="login()">登录</button>
       <span class="hint">客服工作台固定 CS 角色；CS 只能看到分配给自己的工单（风控/运营请到「<a id="expertLink" href="expert.html" style="display:none;margin-right:12px">主管复核台</a>运营后台」）</span>
     </div>
@@ -169,8 +170,9 @@ function enterApp(name) {
 
 function login() {
   const name = document.getElementById("staffName").value.trim();
+  const password = document.getElementById("staffPassword").value.trim();
   ROLE = "CS";  // 客服工作台固定 CS（角色由页面决定，不由客户端下拉自选）
-  api("/auth/dev/staff-token", "POST", { username: name })  // 角色由服务端账号表/白名单决定
+  api("/auth/login", "POST", { username: name, password })
     .then((d) => {
       TOKEN = d.access_token;
       saveSession("aftersale_staff_CS", { name, role: ROLE, token: TOKEN });

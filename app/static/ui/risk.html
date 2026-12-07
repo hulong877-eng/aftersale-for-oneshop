@@ -33,9 +33,10 @@
   </div>
 
   <div class="panel" id="loginPanel">
-    <div class="muted">用风控账号登录</div>
+    <div class="muted">用风控账号 + 密码登录</div>
     <div class="row" style="margin-top:8px">
       <input id="name" value="risk_01" style="padding:6px 8px">
+      <input id="password" type="password" value="123456" style="padding:6px 8px">
       <button class="primary" onclick="login()">登录</button>
     </div>
     <div class="err" id="loginErr"></div>
@@ -93,16 +94,19 @@ async function api(path, method = "GET", body = null) {
 
 async function login() {
   const name = document.getElementById("name").value.trim();
+  const password = document.getElementById("password").value.trim();
+  const err = document.getElementById("loginErr");
+  err.textContent = "";
   try {
-    const res = await fetch(API + "/auth/dev/staff-token", {
+    const res = await fetch(API + "/auth/login", {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ username: name }),
+      body: JSON.stringify({ username: name, password }),
     });
     const data = await res.json();
-    if (!res.ok) throw new Error(data.message || res.status);
+    if (!res.ok) { err.textContent = "登录失败：" + (data.detail || data.message || res.status); return; }
     TOKEN = (data.data || data).access_token;
     document.getElementById("who").textContent = name + "（已登录）";
-    localStorage.setItem(SKEY, JSON.stringify({ name: document.getElementById("name").value.trim(), token: TOKEN }));
+    localStorage.setItem(SKEY, JSON.stringify({ name, token: TOKEN }));
     document.getElementById("loginPanel").style.display = "none";
     document.getElementById("main").style.display = "block";
     loadAll();
