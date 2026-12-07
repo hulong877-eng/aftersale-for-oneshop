@@ -346,6 +346,7 @@ class FundRecordModel(Base):
     callback_id: Mapped[str | None] = mapped_column(String(40), unique=True)
     callback_raw: Mapped[dict | None] = mapped_column(JSON)
     retry_count: Mapped[int] = mapped_column(Integer, default=0)
+    next_retry_at: Mapped[datetime | None] = mapped_column(DT, nullable=True)  # 发起侧指数退避下次重试时间
     paid_at: Mapped[datetime | None] = mapped_column(DT)
     created_at: Mapped[datetime] = mapped_column(DT, default=utcnow_naive)
     updated_at: Mapped[datetime] = mapped_column(

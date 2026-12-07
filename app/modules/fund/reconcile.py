@@ -27,7 +27,7 @@ from app.infrastructure.events import EventPublisher
 from app.infrastructure.models import FundRecordModel, TicketModel
 from app.infrastructure.outbox import stage_event
 from app.modules.fund.client import FundClient
-from app.modules.fund.service import FundService
+from app.modules.fund.service import FundService, backoff_delay
 
 log = logging.getLogger(__name__)
 
@@ -145,24 +145,16 @@ async def reconcile_once(
                 continue
 
             if fund.status == "INIT":
-                if fund.retry_count < max_retry:
-                    # 发起时失败过的：用同一 fund_id 幂等重试
-                    await fund_client.payout(
-                        fund.fund_id,
-                        ticket_model.order_id,
-                        ticket_model.approve_amount,
-                        f"{settings.callback_base_url}/api/v1/callback/fund",
-                    )
-                    fund.status = "PROCESSING"
-                    fund.retry_count += 1
-                    await session.flush()
-                    stats["requeued"] += 1
-                else:
+                # 发起侧重试已拆到 retry_due_payouts（指数退避快速重试）；
+                # 对账只负责把「超重试上限仍未发出」的单标记转人工。
+                if fund.retry_count >= max_retry:
                     stats["manual"] += 1  # 超过重试上限：转人工，不再无限自动重试
                     log.warning(
                         "init fund retry exhausted, manual action required fund=%s ticket=%s",
                         fund.fund_id, ticket_model.ticket_id,
                     )
+                else:
+                    _skip("await_retry")
                 await savepoint.commit()
                 continue
 
@@ -212,6 +204,63 @@ async def reconcile_once(
                 await savepoint.rollback()
             log.warning("reconcile item failed fund=%s err=%s", fund.fund_id, exc)
             _skip(f"error:{type(exc).__name__}")
+    return stats
+
+
+async def retry_due_payouts(
+    session: AsyncSession,
+    fund_client: FundClient,
+) -> dict:
+    """发起侧重试（指数退避）：只重试「发起请求失败」的 INIT 流水。
+
+    与对账拆开：这里不看资金侧真实状态，只把没发出去的请求按退避重发；
+    超 payout_max_retry 仍未发出则清空 next_retry_at，转财务人工处置。
+    """
+    settings = get_settings().fund
+    now = utc_now_naive()
+    rows = list(
+        (
+            await session.scalars(
+                select(FundRecordModel)
+                .where(
+                    FundRecordModel.status == "INIT",
+                    FundRecordModel.next_retry_at.is_not(None),
+                    FundRecordModel.next_retry_at <= now,
+                    FundRecordModel.retry_count < settings.payout_max_retry,
+                )
+                .order_by(FundRecordModel.next_retry_at)
+                .limit(settings.reconcile_batch_size)
+            )
+        ).all()
+    )
+
+    stats: dict = {"due": len(rows), "requeued": 0, "manual": 0, "failed": 0}
+    for fund in rows:
+        ticket_model = await session.get(TicketModel, fund.ticket_id)
+        if ticket_model is None:
+            continue
+        try:
+            await fund_client.payout(
+                fund.fund_id,
+                ticket_model.order_id,
+                fund.amount,
+                f"{settings.callback_base_url}/api/v1/callback/fund",
+            )
+            fund.status = "PROCESSING"
+            fund.retry_count += 1
+            fund.next_retry_at = None  # 已发出：交给回调/对账收敛
+            await session.flush()
+            stats["requeued"] += 1
+        except Exception as exc:
+            fund.retry_count += 1
+            if fund.retry_count >= settings.payout_max_retry:
+                fund.next_retry_at = None  # 超限：转财务人工
+                stats["manual"] += 1
+            else:
+                fund.next_retry_at = utc_now_naive() + backoff_delay(fund.retry_count)
+            await session.flush()
+            stats["failed"] += 1
+            log.warning("retry payout failed fund=%s err=%s", fund.fund_id, exc)
     return stats
 
 

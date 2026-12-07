@@ -250,6 +250,26 @@ async def _reconcile_job(publisher: EventPublisher) -> None:
         await locker.release("cron:reconcile", token)
 
 
+async def _retry_payouts_job() -> None:
+    """发起侧重试（指数退避）：只重发「发起失败」的 INIT 流水，不查资金真实状态。
+
+    与对账任务拆开：对账负责收敛已发出流水，这里负责快速补发没发出去的请求。
+    """
+    locker = RedisLock()
+    token = await locker.acquire("cron:retry_payouts", ttl_seconds=30, strict=True)
+    if token is None:
+        return
+    try:
+        async with unit_of_work() as session:
+            from app.modules.fund.reconcile import retry_due_payouts
+
+            stats = await retry_due_payouts(session, get_fund_client())
+            if stats.get("due"):
+                log.info("retry_payouts stats=%s", stats)
+    finally:
+        await locker.release("cron:retry_payouts", token)
+
+
 async def _escalation_job(publisher: EventPublisher) -> None:
     """超时工单升级专家（防工单饿死）：任务级分布式锁防多实例重复执行"""
     locker = RedisLock()
@@ -473,6 +493,14 @@ async def main() -> None:
         seconds=settings.fund.reconcile_interval_seconds,
         args=[publisher],
         id="fund_reconcile",
+        max_instances=1,
+        coalesce=True,
+    )
+    scheduler.add_job(
+        _retry_payouts_job,
+        "interval",
+        seconds=10,  # 略大于退避基数 5s：到期 INIT 流水尽快补发，不等对账 300s
+        id="retry_payouts",
         max_instances=1,
         coalesce=True,
     )

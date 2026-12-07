@@ -7,7 +7,7 @@
 - 发起失败不自动重试给钱：留给对账任务按真实状态收敛
 """
 import logging
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from uuid import uuid4
 
@@ -15,6 +15,7 @@ from sqlalchemy import case, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
+from app.core.time import utc_now_naive
 from app.domain.actor import SYSTEM
 from app.domain.enums import EventType, OperatorRole, TicketStatus
 from app.domain.events import DomainEvent
@@ -33,6 +34,14 @@ from app.modules.settlement.repository import SettlementRepository
 
 log = logging.getLogger(__name__)
 _SYSTEM = "system_agent"
+
+RETRY_BASE_SECONDS = 5  # 发起侧指数退避基数：5s → 10s → 20s → 40s
+
+
+def backoff_delay(retry_count: int) -> timedelta:
+    """发起侧指数退避：第 n 次失败后延迟 5·2^(n-1) 秒。"""
+    seconds = RETRY_BASE_SECONDS * (2 ** max(0, retry_count - 1))
+    return timedelta(seconds=seconds)
 
 
 def gen_fund_id() -> str:
@@ -108,10 +117,15 @@ class FundService:
         try:
             await self.fund_client.payout(fund.fund_id, ticket.order_id, amount, notify_url)
             fund.status = "PROCESSING"
+            fund.next_retry_at = None
         except Exception:
-            # 发起失败：保留 INIT + 重试计数，由对账任务用同一 fund_id 幂等重试
+            # 发起失败：保留 INIT + 退避调度，由 retry_due_payouts 快速重试（不再等 300s 对账兜底）
             fund.retry_count += 1
-            log.warning("payout request failed, defer to reconcile fund=%s", fund.fund_id)
+            fund.next_retry_at = utc_now_naive() + backoff_delay(fund.retry_count)
+            log.warning(
+                "payout request failed, backoff retry=%d fund=%s",
+                fund.retry_count, fund.fund_id,
+            )
 
         await self._audit(
             ticket, "FUND_REQUESTED", None, note=f"fund_id={fund.fund_id} status={fund.status}"

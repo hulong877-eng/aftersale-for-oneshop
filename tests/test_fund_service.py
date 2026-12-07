@@ -233,7 +233,8 @@ async def test_reconcile_resolves_suspend_ticket(session):
     assert t.status == TicketStatus.SUCCESS_CLOSED
 
 
-async def test_reconcile_requeues_init_fund(session):
+async def test_reconcile_defers_init_fund_to_retry_job(session):
+    """对账不再重发 INIT 流水：发起侧重试已拆到 retry_due_payouts。"""
     pub = FakePublisher()
     client = FakeFundClient()
     await setup_funding_ticket(session)
@@ -245,8 +246,9 @@ async def test_reconcile_requeues_init_fund(session):
     )
     await session.commit()
     stats = await reconcile_once(session, pub, client)
-    assert stats["requeued"] == 1
+    assert stats["requeued"] == 0
+    assert stats["skipped"] == 1
+    assert stats["skip_reasons"].get("await_retry") == 1
+    assert client.payout_calls == []  # 对账不再直接发起打款
     fund = await FundRepository().get_by_ticket(session, "AS20261201FND0001")
-    assert fund.status == "PROCESSING"
-    # 同一 fund_id 幂等重试
-    assert client.payout_calls[0]["fund_id"] == "FD1"
+    assert fund.status == "INIT"
