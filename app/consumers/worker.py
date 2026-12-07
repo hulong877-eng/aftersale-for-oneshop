@@ -34,6 +34,17 @@ MAX_RETRY = 3  # 可重试异常最多延迟重试次数
 RETRY_DELAY_MS = 5_000  # 延迟队列 TTL（重试退避）
 
 
+async def drain_tasks(tasks: set[asyncio.Task[Any]]) -> list[BaseException | None]:
+    """优雅收尾：等待在途任务全部结束，返回每个任务的结果异常（None=成功）。
+
+    不因单个任务异常中断，保证进程退出前每个任务都走完 ack/nack 闭环。
+    """
+    if not tasks:
+        return []
+    results = await asyncio.gather(*tasks, return_exceptions=True)
+    return [r if isinstance(r, BaseException) else None for r in results]
+
+
 async def process_message(
     message: aio_pika.abc.AbstractIncomingMessage,
     spec: QueueSpec,
@@ -197,16 +208,27 @@ async def _run_consumer_spec(
     await queue.bind(exchange, routing_key=retry_key)
 
     sem = asyncio.Semaphore(spec.concurrency)
+    in_flight: set[asyncio.Task[None]] = set()
 
     async def wrapped(message: aio_pika.abc.AbstractIncomingMessage) -> None:
         async with sem:
             await process_message(message, spec, exchange, publisher)
 
+    def _discard(task: asyncio.Task[None]) -> None:
+        in_flight.discard(task)
+
     async with queue.iterator() as it:
         async for message in it:
             if stop.is_set():
                 break
-            asyncio.create_task(wrapped(message))
+            task = asyncio.create_task(wrapped(message))
+            in_flight.add(task)
+            task.add_done_callback(_discard)
+
+    # 优雅收尾：先停拉新，再等在途任务完成（含 ack/nack），避免进程退出时半截处理被 cancel
+    if in_flight:
+        log.info("draining %d in-flight message(s) on queue %s", len(in_flight), spec.name)
+        await drain_tasks(in_flight)
 
 
 async def _reconcile_job(publisher: EventPublisher) -> None:
