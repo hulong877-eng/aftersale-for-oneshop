@@ -46,7 +46,17 @@
     <div class="kv mt10" id="riskKv"></div>
   </div>
 
-  <div class="card hidden" id="finCard">
+  <div class="card hidden" id="ruleCard">
+  <h3>规则变更历史</h3>
+  <div class="hint">查阈值改过谁、何时、旧值→新值（审计追溯）</div>
+  <div class="mt10">
+    <input id="ruleCode" value="R1_SINGLE_MAX" class="w220">
+    <button onclick="loadRuleChanges()">查询</button>
+  </div>
+  <div id="ruleHistory" class="mt10"></div>
+</div>
+
+<div class="card hidden" id="finCard">
     <h2>资金对账报告 <span class="hint">（悬单 / 超时未回调，对账任务自动收敛）</span></h2>
     <div class="row">
       <button onclick="loadReconcile()">刷新</button>
@@ -156,6 +166,33 @@ function loadReconcile() {
     })
     .catch((e) => toast(e.message, true));
 }
+
+async function loadRuleChanges() {
+  const code = document.getElementById("ruleCode").value.trim();
+  const box = document.getElementById("ruleHistory");
+  box.innerHTML = '<div class="hint">加载中…</div>';
+  try {
+    const d = await api("/risk/rules/" + code + "/changes?limit=20", "GET", null, TOKEN);
+    const items = (d.data && d.data.items) || [];
+    if (!items.length) { box.innerHTML = '<div class="hint">暂无变更记录</div>'; return; }
+    box.innerHTML = items.map((r) => `
+      <div class="hint" style="border-bottom:1px dotted #eee;padding:6px 0">
+        <b>${r.changed_by}</b> · ${(r.changed_at || "").replace("T", " ").slice(0, 19)}<br>
+        旧：${JSON.stringify(r.old_params || {})} → 新：${JSON.stringify(r.new_params || {})}
+      </div>`).join("");
+  } catch (e) {
+    box.innerHTML = '<div class="danger-text">查询失败：' + e.message + '</div>';
+  }
+}
+
+setTimeout(() => {
+  const c = document.getElementById("ruleCard");
+  if (c && TOKEN) c.classList.remove("hidden");
+}, 800);
+setInterval(() => {
+  const c = document.getElementById("ruleCard");
+  if (c && TOKEN && c.classList.contains("hidden")) c.classList.remove("hidden");
+}, 2000);
 </script>
 </body>
 </html>
