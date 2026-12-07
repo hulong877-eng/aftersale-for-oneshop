@@ -11,6 +11,7 @@ from decimal import Decimal
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
+from app.core.time import utc_now
 from app.domain.actor import SYSTEM
 from app.domain.aftersale.fulfillment import (
     OrderFulfillment,
@@ -230,7 +231,7 @@ class VerifyService:
             dt = dt.replace(tzinfo=UTC)  # 上游无时区 ISO 串 → 按 UTC 处理（不再抛 TypeError）
         policy = get_settings().aftersale
         days = policy.window_days_by_claim.get(claim_type.value, policy.default_window_days)
-        return datetime.now(UTC) - dt <= timedelta(days=days)
+        return utc_now() - dt <= timedelta(days=days)
 
     def _backfill_merchandise(self, ticket: Ticket, order: OrderInfo) -> None:
         """核验通过后从订单快照回填商品/物流字段（系统采信，优先于用户手填）"""
@@ -301,7 +302,7 @@ class VerifyService:
             _SYSTEM,
             OperatorRole.SYSTEM_AGENT,
             risk_level=RiskLevel.MEDIUM,
-            expire_time=datetime.now(UTC) + timedelta(hours=4),
+            expire_time=utc_now() + timedelta(hours=4),
         )
         await self.repo.persist(self.session, ticket)
         await self.snapshot_repo.add(

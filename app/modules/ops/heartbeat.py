@@ -4,8 +4,9 @@ worker 每个 cron tick 写一次（TTL 90s）。看护脚本发现心跳过期�
 此时它可以独立接管「滞留工单捞回」，不必等 worker 自己恢复。
 """
 import logging
-from datetime import UTC, datetime
+from datetime import datetime
 
+from app.core.time import utc_now
 from app.infrastructure.redis_store import get_redis_store
 
 log = logging.getLogger(__name__)
@@ -16,7 +17,7 @@ TTL_SECONDS = 90
 
 async def touch() -> None:
     try:
-        await get_redis_store().put(KEY, datetime.now(UTC).isoformat(), ex=TTL_SECONDS)
+        await get_redis_store().put(KEY, utc_now().isoformat(), ex=TTL_SECONDS)
     except Exception as exc:  # 心跳失败不影响主链路
         log.warning("heartbeat write failed: %s", exc)
 
@@ -33,4 +34,4 @@ async def age_seconds() -> float | None:
         seen = datetime.fromisoformat(raw)
     except ValueError:
         return None
-    return (datetime.now(UTC) - seen).total_seconds()
+    return (utc_now() - seen).total_seconds()

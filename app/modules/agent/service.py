@@ -10,12 +10,12 @@ ticket_agent_step，可回放、可审计、重投不重复执行。
 - 预算/熔断/输出不合法 → 一律收敛 REVIEW 转人工，绝不卡链路。
 """
 import logging
-from datetime import UTC, datetime, timedelta
+from datetime import timedelta
 from decimal import Decimal
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.time import utc_now_naive
+from app.core.time import utc_now, utc_now_naive
 from app.domain.actor import SYSTEM
 from app.domain.enums import EventType, RecommendAction, TicketStatus
 from app.domain.events import DomainEvent
@@ -175,7 +175,7 @@ class AgentService:
                 k: v for k, v in list(loop_outcome.tool_results.items())[:10]
             },
             "summary": summarize(loop_outcome),
-            "gathered_at": datetime.now(UTC).isoformat(),
+            "gathered_at": utc_now().isoformat(),
         }
 
         # ---- 落库：推荐结果 + 证据包 + 审计 ----

@@ -8,6 +8,7 @@ from sqlalchemy import inspect as sa_inspect
 from sqlalchemy.engine import CursorResult
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.time import utc_now
 from app.domain.enums import (
     ClaimType,
     CloseResult,
@@ -166,8 +167,8 @@ def to_domain(m: TicketModel) -> Ticket:
         expire_time=_to_aware(m.expire_time),
         final_close_reason=m.final_close_reason,
         version=m.version,
-        created_at=_to_aware(m.created_at) or datetime.now(UTC),
-        updated_at=_to_aware(m.updated_at) or datetime.now(UTC),
+        created_at=_to_aware(m.created_at) or utc_now(),
+        updated_at=_to_aware(m.updated_at) or utc_now(),
         closed_at=_to_aware(m.closed_at),
     )
 

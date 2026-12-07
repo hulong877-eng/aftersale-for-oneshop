@@ -1,11 +1,11 @@
 """超时工单自动升级（docs/03 模块10）：PENDING_REVIEW 超时未处理 → 升级专家，防工单饿死"""
 import logging
-from datetime import UTC, datetime, timedelta
+from datetime import timedelta
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.time import utc_now_naive
+from app.core.time import utc_now, utc_now_naive
 from app.domain.actor import SYSTEM
 from app.domain.enums import (
     EventType,
@@ -99,7 +99,7 @@ async def escalate_timeouts(
     )
     for model in expert_rows:
         ticket = to_domain(model)
-        ticket.expire_time = datetime.now(UTC) + SLA_BY_STATUS[ticket.status]
+        ticket.expire_time = utc_now() + SLA_BY_STATUS[ticket.status]
         ticket.touch()
         async with session.begin_nested():
             await repo.persist(session, ticket)
@@ -147,7 +147,7 @@ async def escalate_timeouts(
             )
             .limit(1)
         )
-        ticket.expire_time = datetime.now(UTC) + SLA_BY_STATUS[ticket.status]
+        ticket.expire_time = utc_now() + SLA_BY_STATUS[ticket.status]
         ticket.touch()
         async with session.begin_nested():
             await repo.persist(session, ticket)
@@ -233,7 +233,7 @@ async def rescue_stuck_new_tickets(
                         TicketStatus.PENDING_REVIEW,
                         _SYSTEM,
                         OperatorRole.SYSTEM_AGENT,
-                        expire_time=datetime.now(UTC) + timedelta(hours=4),
+                        expire_time=utc_now() + timedelta(hours=4),
                     )
                     await repo.persist(session, ticket)
                     await record_audit(
@@ -346,7 +346,7 @@ async def rescue_stuck_processing_tickets(
                         TicketStatus.PENDING_REVIEW,
                         _SYSTEM,
                         OperatorRole.SYSTEM_AGENT,
-                        expire_time=datetime.now(UTC) + timedelta(hours=4),
+                        expire_time=utc_now() + timedelta(hours=4),
                     )
                     await repo.persist(session, ticket)
                     await record_audit(

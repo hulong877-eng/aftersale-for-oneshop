@@ -6,11 +6,11 @@
 3. 单轮预算（步数/工具调用数/截止时间）由循环本身检查（见 loop）。
 """
 import logging
-from datetime import UTC, datetime
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import LLMSettings, get_settings
+from app.core.time import utc_now
 from app.domain.ticket.ticket import Ticket
 from app.infrastructure.redis_store import RedisStore, get_redis_store
 
@@ -36,7 +36,7 @@ class AgentBudget:
 
     @staticmethod
     def _today_key() -> str:
-        return f"agent:calls:{datetime.now(UTC).strftime('%Y%m%d')}"
+        return f"agent:calls:{utc_now().strftime('%Y%m%d')}"
 
     async def skip_reason(self, ticket: Ticket) -> str | None:
         """返回跳过 Agent 的原因；None 表示可以调用模型。"""

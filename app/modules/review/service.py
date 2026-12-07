@@ -4,13 +4,13 @@
 - 复核操作：同意（金额有上限管控）/ 驳回 / 升级专家 / 样本打标
 """
 from collections.abc import Sequence
-from datetime import UTC, datetime
 from decimal import Decimal
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
+from app.core.time import utc_now
 from app.domain.actor import Actor
 from app.domain.enums import (
     EventType,
@@ -420,7 +420,7 @@ class ReviewService:
         ticket.verdict_solution = sol
         ticket.verdict_by = VerdictBy.HUMAN_EXPERT.value
         ticket.verdict_note = verdict_note
-        ticket.verdict_at = datetime.now(UTC)
+        ticket.verdict_at = utc_now()
         ticket.freight_bear = freight_bear.value if freight_bear else None
 
         await self.repo.persist(self.session, ticket)

@@ -10,12 +10,13 @@
 结果落 eval_report 表 + 更新 Prometheus 评估指标。
 """
 import logging
-from datetime import UTC, datetime, timedelta
+from datetime import timedelta
 from decimal import Decimal
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.time import utc_now
 from app.domain.enums import CloseResult, LifecycleStatus
 from app.infrastructure.metrics import eval_agree_rate, eval_misjudge_total, eval_transfer_rate
 from app.infrastructure.models import AuditLogModel, EvalReportModel, TicketModel
@@ -24,8 +25,8 @@ log = logging.getLogger(__name__)
 
 
 async def build_eval_report(session: AsyncSession, window_hours: int = 24) -> EvalReportModel | None:
-    since = (datetime.now(UTC) - timedelta(hours=window_hours)).replace(tzinfo=None)
-    today = datetime.now(UTC).strftime("%Y-%m-%d")
+    since = (utc_now() - timedelta(hours=window_hours)).replace(tzinfo=None)
+    today = utc_now().strftime("%Y-%m-%d")
 
     tickets = list(
         await session.scalars(

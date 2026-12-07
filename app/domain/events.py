@@ -1,14 +1,15 @@
 """领域事件定义：每条事件携带业务唯一 event_id，消费端据此幂等（docs/03 §5.2）"""
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import datetime
 from typing import Any
 from uuid import uuid4
 
+from app.core.time import utc_now
 from app.domain.enums import EventType
 
 
 def _utcnow() -> datetime:
-    return datetime.now(UTC)
+    return utc_now()
 
 
 @dataclass(slots=True)

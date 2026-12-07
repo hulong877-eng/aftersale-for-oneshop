@@ -12,7 +12,7 @@ import asyncio
 import contextlib
 import logging
 from contextlib import suppress
-from datetime import UTC, datetime, timedelta
+from datetime import timedelta
 from typing import Any
 
 import aio_pika
@@ -22,6 +22,7 @@ from app.consumers.handlers import parse_event
 from app.consumers.specs import DLX, EXCHANGE, QueueSpec, build_specs
 from app.core.config import get_settings
 from app.core.logging import setup_logging
+from app.core.time import utc_now
 from app.infrastructure.db import SessionLocal, unit_of_work
 from app.infrastructure.events import EventPublisher, build_publisher
 from app.infrastructure.rate_limit import RedisLock
@@ -367,7 +368,7 @@ async def _outbox_job() -> None:
                         select(func.count()).where(
                             TicketModel.lifecycle == LifecycleStatus.NEW.value,
                             TicketModel.created_at
-                            < (datetime.now(UTC) - timedelta(minutes=5)).replace(tzinfo=None),
+                            < (utc_now() - timedelta(minutes=5)).replace(tzinfo=None),
                         )
                     )
                 )

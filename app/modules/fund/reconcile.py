@@ -5,13 +5,13 @@
 因此无需额外分布式锁/分片即可安全收敛（单商户售后为低频业务，单实例足够）。
 """
 import logging
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
-from app.core.time import utc_now_naive
+from app.core.time import utc_now, utc_now_naive
 from app.domain.actor import SYSTEM
 from app.domain.enums import (
     EventType,
@@ -44,7 +44,7 @@ async def reconcile_once(
     - FUND_FAILED（出款失败）：资金侧成功则补成功；仍失败且未超重试上限则幂等重发。
     """
     settings = get_settings().fund
-    deadline = datetime.now(UTC) - timedelta(hours=settings.funding_timeout_hours)
+    deadline = utc_now() - timedelta(hours=settings.funding_timeout_hours)
     deadline_naive = deadline.replace(tzinfo=None)
     max_retry = settings.payout_max_retry
 

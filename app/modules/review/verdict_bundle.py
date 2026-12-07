@@ -4,11 +4,12 @@
 下游履约与复审只读此包 + verdict_* 结构化字段，不读用户自然语言。
 """
 import logging
-from datetime import UTC, datetime
+from datetime import UTC
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.time import utc_now
 from app.domain.ticket.ticket import Ticket
 from app.infrastructure.models import (
     EvidenceModel,
@@ -69,7 +70,7 @@ async def build_verdict_bundle(session: AsyncSession, ticket: Ticket) -> dict:
             "approve_amount": str(ticket.approve_amount),
             "freight_bear": ticket.freight_bear,
         },
-        "bundled_at": datetime.now(UTC).isoformat(),
+        "bundled_at": utc_now().isoformat(),
     }
 
 

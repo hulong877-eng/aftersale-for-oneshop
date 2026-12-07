@@ -1,5 +1,5 @@
 """财务端路由：资金流水/对账差异/悬单处置/审计日志（docs/03 §7.1）"""
-from datetime import UTC, datetime, timedelta
+from datetime import timedelta
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import require_roles
 from app.api.schemas import Ok
 from app.core.config import get_settings
+from app.core.time import utc_now
 from app.domain.actor import Actor
 from app.domain.enums import (
     LifecycleStatus,
@@ -64,7 +65,7 @@ async def reconcile_report(
 ) -> Ok:
     """对账差异清单：资金悬单（FUND_FAILED）+ 超时未回调（FUNDING 超 N 小时）"""
     settings = get_settings().fund
-    deadline = datetime.now(UTC) - timedelta(hours=settings.funding_timeout_hours)
+    deadline = utc_now() - timedelta(hours=settings.funding_timeout_hours)
     deadline_naive = deadline.replace(tzinfo=None)
 
     suspend = list(

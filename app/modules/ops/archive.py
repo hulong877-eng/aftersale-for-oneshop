@@ -7,7 +7,7 @@
 配合任务级分布式锁 + 分片参数。
 """
 import logging
-from datetime import UTC, datetime, timedelta
+from datetime import timedelta
 from typing import Any, cast
 
 from sqlalchemy import update
@@ -15,7 +15,7 @@ from sqlalchemy.engine import CursorResult
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
-from app.core.time import utc_now_naive
+from app.core.time import utc_now, utc_now_naive
 from app.domain.enums import LifecycleStatus
 from app.infrastructure.models import TicketModel
 
@@ -30,7 +30,7 @@ async def archive_closed_tickets(
     """一轮归档：返回归档条数（批量 UPDATE 幂等，多实例重复执行无害）"""
     del limit  # SQLAlchemy 通用 Update 无 limit；幂等条件保证安全，批量大小由索引与执行计划控制
     days = older_than_days if older_than_days is not None else get_settings().archive_after_days
-    cutoff = (datetime.now(UTC) - timedelta(days=days)).replace(tzinfo=None)
+    cutoff = (utc_now() - timedelta(days=days)).replace(tzinfo=None)
     now = utc_now_naive()
     result = cast(
         CursorResult[Any],

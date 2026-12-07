@@ -3,7 +3,7 @@
 事务边界：每个用例自含一次短事务（本地 DB 变更 + 事务外发布事件），
 LLM/HTTP 等外部调用一律在事务外（后续里程碑消费端执行）。
 """
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, timedelta
 from decimal import Decimal
 from uuid import uuid4
 
@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.application.commands import CreateTicketCommand, EvidenceItem
 from app.core.config import get_settings
+from app.core.time import utc_now
 from app.domain.actor import Actor
 from app.domain.enums import (
     ClaimType,
@@ -121,7 +122,7 @@ class TicketService:
             raise BusinessRuleViolation("该订单已有处理中的售后工单")
 
         # 5. 提交频率管控（DB 计数，窗口内次数上限；Redis 桶的前置 + DB 的强一致背板）
-        since = datetime.now(UTC) - timedelta(
+        since = utc_now() - timedelta(
             seconds=settings.risk.ticket_freq_window_seconds
         )
         if (
@@ -309,7 +310,7 @@ class TicketService:
                 buyer.role,
                 appeal_count=new_count,
                 assigned_cs_id=None,
-                expire_time=datetime.now(UTC) + EXPERT_REVIEW_TIMEOUT,
+                expire_time=utc_now() + EXPERT_REVIEW_TIMEOUT,
             )
             await self.write_audit(ticket, "APPEAL_ESCALATED", buyer, before=before, note=reason)
             # 打标风险：骚扰式申诉
@@ -342,7 +343,7 @@ class TicketService:
             buyer.role,
             appeal_count=new_count,
             assigned_cs_id=None,
-            expire_time=datetime.now(UTC) + timedelta(hours=4),
+            expire_time=utc_now() + timedelta(hours=4),
         )
         # 申诉重开：释放上一轮仍在途的授权（已确认的结算不可释放），再清空当前结论投影
         await SettlementRepository().release(

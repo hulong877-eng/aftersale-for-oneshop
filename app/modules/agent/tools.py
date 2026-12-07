@@ -16,6 +16,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.time import utc_now
 from app.domain.ticket.ticket import Ticket
 
 
@@ -132,13 +133,13 @@ async def _search_policy_kb(ctx: ToolContext, args: dict) -> list[dict]:
 
 async def _buyer_history(ctx: ToolContext, args: dict) -> dict:
     """同买家近 N 天工单（跨订单取证）：只查本单买家，不含其他买家数据"""
-    from datetime import UTC, datetime, timedelta
+    from datetime import timedelta
 
     from app.infrastructure.models import TicketModel
 
     days = min(int(args.get("days") or 7), 30)
     limit = min(int(args.get("limit") or 10), 20)
-    since = datetime.now(UTC) - timedelta(days=days)
+    since = utc_now() - timedelta(days=days)
     rows = list(
         await ctx.session.scalars(
             select(TicketModel)

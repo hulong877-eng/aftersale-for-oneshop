@@ -1,10 +1,11 @@
 """JWT 鉴权：签发与校验（PyJWT + bcrypt）"""
-from datetime import UTC, datetime, timedelta
+from datetime import timedelta
 
 import bcrypt
 import jwt
 
 from app.core.config import get_settings
+from app.core.time import utc_now
 from app.domain.enums import OperatorRole
 
 _ALGO = "HS256"
@@ -25,7 +26,7 @@ def create_access_token(
     sub: str, role: OperatorRole | str, expires_minutes: int | None = None
 ) -> str:
     settings = get_settings()
-    now = datetime.now(UTC)
+    now = utc_now()
     payload = {
         "sub": sub,
         "role": role.value if isinstance(role, OperatorRole) else role,

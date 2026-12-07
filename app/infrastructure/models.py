@@ -38,7 +38,7 @@ from app.infrastructure.db import Base
 # 统一使用 DATETIME(6) 微秒精度（SQLite 原生微秒，不受影响）。
 DT = DateTime().with_variant(MYSQL_DATETIME(fsp=6), "mysql")
 def utcnow_naive() -> datetime:
-    # 单一时间源：统一从 core.time 取，避免散落 datetime.now(UTC).replace(...)
+    # 单一时间源：统一从 core.time 取，禁止业务代码直接取当前时间
     from app.core.time import utc_now_naive
 
     return utc_now_naive()

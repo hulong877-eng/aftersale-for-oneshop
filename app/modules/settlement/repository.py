@@ -5,14 +5,14 @@
 - 并发控制用账本乐观锁，而不是到账后累加画像；
 - 资金执行只认 RESERVED 授权，任何通道都不能绕过审批直接打款。
 """
-from datetime import UTC, datetime
+from datetime import datetime
 from decimal import Decimal
 
 from sqlalchemy import and_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.time import utc_now_naive
+from app.core.time import utc_now, utc_now_naive
 from app.domain.exceptions import OptimisticLockException, PayoutGuardRejected
 from app.infrastructure.models import SettlementLedgerModel, SettlementReservationModel
 
@@ -25,7 +25,7 @@ def _decimal(value: object) -> Decimal:
 
 
 def buyer_day_key(buyer_id: str, at: datetime | None = None) -> str:
-    day = (at or datetime.now(UTC)).strftime("%Y-%m-%d")
+    day = (at or utc_now()).strftime("%Y-%m-%d")
     return f"{buyer_id}:{day}"
 
 

@@ -7,7 +7,7 @@
 - 发起失败不自动重试给钱：留给对账任务按真实状态收敛
 """
 import logging
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 from decimal import Decimal
 from uuid import uuid4
 
@@ -15,7 +15,7 @@ from sqlalchemy import case, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
-from app.core.time import utc_now_naive
+from app.core.time import utc_now, utc_now_naive
 from app.domain.actor import SYSTEM
 from app.domain.enums import EventType, OperatorRole, TicketStatus
 from app.domain.events import DomainEvent
@@ -45,7 +45,7 @@ def backoff_delay(retry_count: int) -> timedelta:
 
 
 def gen_fund_id() -> str:
-    return f"FD{datetime.now(UTC).strftime('%Y%m%d')}{uuid4().hex[:12].upper()}"
+    return f"FD{utc_now().strftime('%Y%m%d')}{uuid4().hex[:12].upper()}"
 
 
 class FundService:
@@ -174,7 +174,7 @@ class FundService:
             fund.paid_at = (
                 datetime.fromisoformat(payload["paid_at"])
                 if payload.get("paid_at")
-                else datetime.now(UTC)
+                else utc_now()
             )
         else:
             fund.status = "FAILED"
@@ -250,7 +250,7 @@ class FundService:
         """画像累计只用于展示，同样走数据库原子加法（跨日重置在 SQL 内完成）。"""
         from app.infrastructure.models import UserRiskModel
 
-        today = datetime.now(UTC).strftime("%Y-%m-%d")
+        today = utc_now().strftime("%Y-%m-%d")
         repo = UserRiskRepository()
         risk = await repo.get_or_create(self.session, buyer_id)
         m = UserRiskModel

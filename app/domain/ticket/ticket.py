@@ -2,9 +2,10 @@
 from __future__ import annotations
 
 from dataclasses import InitVar, dataclass, field
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 from decimal import Decimal
 
+from app.core.time import utc_now
 from app.domain.enums import (
     ClaimType,
     CloseResult,
@@ -48,7 +49,7 @@ AUDIT_GENESIS_HASH = "0" * 64
 
 
 def _utcnow() -> datetime:
-    return datetime.now(UTC)
+    return utc_now()
 
 
 @dataclass(slots=True)

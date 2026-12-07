@@ -13,6 +13,7 @@ from datetime import datetime
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
+from app.core.time import utc_now
 from app.domain.actor import SYSTEM
 from app.domain.enums import EventType, OperatorRole
 from app.domain.events import DomainEvent
@@ -125,7 +126,7 @@ async def handle_triage(
             ),
         )
     elif result.route == RouteDecision.GREY:
-        from datetime import UTC, datetime, timedelta
+        from datetime import timedelta
 
         before = ticket.snapshot()
         ticket.transition(
@@ -133,7 +134,7 @@ async def handle_triage(
             "system_agent",
             OperatorRole.SYSTEM_AGENT,
             risk_level="MEDIUM",
-            expire_time=datetime.now(UTC) + timedelta(hours=4),
+            expire_time=utc_now() + timedelta(hours=4),
         )
         await TicketRepository().persist(session, ticket)
         await record_audit(

@@ -8,12 +8,13 @@
   - 黑名单（BLOCK）→ 直接驳回
 """
 import logging
-from datetime import UTC, datetime, timedelta
+from datetime import timedelta
 from decimal import Decimal
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
+from app.core.time import utc_now
 from app.domain.actor import SYSTEM
 from app.domain.enums import (
     ClaimType,
@@ -143,7 +144,7 @@ class RiskService:
             decision.add(hit)
         # R5 短时间高频发起售后
         r5 = rules["R5_HIGH_FREQ"]
-        since = datetime.now(UTC) - timedelta(seconds=int(r5["params"].get("window_seconds", 300)))
+        since = utc_now() - timedelta(seconds=int(r5["params"].get("window_seconds", 300)))
         recent = await self.repo.count_recent_by_buyer(self.session, ticket.buyer_id, since)
         if r5.get("enabled", True) and recent >= int(r5["params"].get("max_count", 5)):
             decision.add(
@@ -206,7 +207,7 @@ class RiskService:
                 _SYSTEM,
                 OperatorRole.SYSTEM_AGENT,
                 risk_level=decision.risk_level,
-                expire_time=datetime.now(UTC) + timedelta(hours=4),
+                expire_time=utc_now() + timedelta(hours=4),
             )
             event_type = EventType.TICKET_PENDING_REVIEW
         elif decision.auto_result == "APPROVE":
@@ -257,7 +258,7 @@ class RiskService:
             ticket.verdict_solution = _auto_solution(ticket, decision.auto_result)
             ticket.verdict_by = VerdictBy.RULE_ENGINE.value
             ticket.verdict_note = _auto_verdict_note(decision, recommend_amount)
-            ticket.verdict_at = datetime.now(UTC)
+            ticket.verdict_at = utc_now()
 
         await self.repo.persist(self.session, ticket)
         await self._audit(ticket, "RISK_EVALUATED", before, decision)

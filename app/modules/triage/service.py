@@ -8,12 +8,13 @@
 - mode=shadow 时只记录不生效（仍走旧 LLM 单步），用于上线前评估路由准确率。
 """
 import logging
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 from decimal import Decimal
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.time import utc_now
 from app.domain.actor import SYSTEM
 from app.domain.enums import ClaimType, LifecycleStatus, RouteDecision, TicketStatus
 from app.domain.events import DomainEvent
@@ -141,7 +142,7 @@ class TriageService:
 
         # 特征⑤：跨订单高频索赔（同买家近期多订单）
         days = int(params.get("cross_order_days", 7))
-        since = datetime.now(UTC) - timedelta(days=days)
+        since = utc_now() - timedelta(days=days)
         recent_orders = int(
             (
                 await self.session.scalar(
@@ -185,6 +186,6 @@ class TriageService:
     def _order_age_hours(self, order_json: dict) -> float:
         try:
             created = datetime.fromisoformat(order_json.get("created_at", ""))
-            return (datetime.now(UTC) - created).total_seconds() / 3600
+            return (utc_now() - created).total_seconds() / 3600
         except (ValueError, TypeError):
             return 0.0
