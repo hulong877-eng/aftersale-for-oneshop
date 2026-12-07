@@ -10,6 +10,9 @@ services:
     environment:
       # 仅 app 容器执行 alembic upgrade，避免多容器并发迁移
       RUN_MIGRATIONS: "1"
+    volumes:
+      # 证据图片落盘持久化：容器重建不丢（生产可替换为对象存储）
+      - uploads_data:/srv/app/uploads
     depends_on:
       mysql:
         condition: service_healthy
@@ -98,3 +101,4 @@ services:
 
 volumes:
   mysql_data:
+  uploads_data:

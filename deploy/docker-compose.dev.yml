@@ -26,6 +26,7 @@ services:
       - ../migrations:/srv/app/migrations
       - ../alembic.ini:/srv/app/alembic.ini
       - ../mock_upstream:/srv/app/mock_upstream
+      - ../uploads:/srv/app/uploads
 
   worker:
     volumes:

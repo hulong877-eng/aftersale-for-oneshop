@@ -333,8 +333,8 @@ async def upload_evidence(
     content = await request.body()
     content_type = request.headers.get("content-type", "")
     meta = save_image(content, content_type)
-    base = str(request.base_url).rstrip("/")
-    url = f"{base}/api/v1/buyer/evidence/file/{meta['content_hash']}"
+    # 内容寻址内部路径（与宿主无关），前端渲染时用自身 origin 拼接
+    url = f"/api/v1/buyer/evidence/file/{meta['content_hash']}"
     return Ok(data={"url": url, "content_hash": meta["content_hash"], "bytes": len(content)})
 
 

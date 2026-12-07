@@ -67,13 +67,20 @@ class EvidenceIn(BaseModel):
     @field_validator("file_urls")
     @classmethod
     def _urls_http_only(cls, v: list[str]) -> list[str]:
-        """证据链接只允许 http/https：阻断 javascript:/data: 等 XSS scheme"""
+        """证据链接只允许 http/https 或本系统内部路径 /api/...：阻断 javascript:/data: 等 XSS scheme。
+
+        上传图片返回的是内容寻址的内部路径（/api/v1/buyer/evidence/file/<hash>），
+        与宿主无关，前端渲染时用自身 origin 拼接，避免公网/内网 host 不一致。
+        """
         from urllib.parse import urlparse
 
         for u in v:
             scheme = urlparse(u).scheme.lower()
-            if scheme not in ("http", "https"):
-                raise ValueError(f"证据链接仅支持 http/https，非法 scheme: {scheme}")
+            if scheme in ("http", "https"):
+                continue
+            if u.startswith("/api/"):
+                continue
+            raise ValueError(f"证据链接仅支持 http/https 或内部 /api/ 路径，非法值: {u}")
         return v
 
     def to_item(self):
