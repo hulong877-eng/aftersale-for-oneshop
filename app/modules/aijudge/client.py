@@ -28,6 +28,8 @@ class LLMClient:
             timeout=httpx.Timeout(settings.timeout_seconds, connect=5.0),
             headers={"Authorization": f"Bearer {settings.api_key}"},
         )
+        # 最近一次真实模型调用的 token 用量（prompt/completion/total），评测与成本核算用
+        self.usage: dict | None = None
 
     async def close(self) -> None:
         await self._client.aclose()
@@ -81,7 +83,9 @@ class LLMClient:
                 },
             )
             resp.raise_for_status()
-            return resp.json()["choices"][0]["message"]
+            body = resp.json()
+            self.usage = body.get("usage")
+            return body["choices"][0]["message"]
         except (httpx.HTTPError, KeyError, IndexError) as exc:
             raise JudgeFailed(str(exc)) from exc
 
@@ -145,7 +149,9 @@ class LLMClient:
                 },
             )
             resp.raise_for_status()
-            content = resp.json()["choices"][0]["message"]["content"]
+            body = resp.json()
+            self.usage = body.get("usage")
+            content = body["choices"][0]["message"]["content"]
             return JudgeResult.model_validate(json.loads(content))
         except (httpx.HTTPError, KeyError, IndexError, json.JSONDecodeError, ValidationError) as exc:
             raise JudgeFailed(str(exc)) from exc

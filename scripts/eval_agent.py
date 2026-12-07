@@ -12,6 +12,7 @@
 """
 import argparse
 import asyncio
+import json
 import os
 import statistics
 import sys
@@ -190,9 +191,8 @@ async def run_case(case: dict, mock: bool, idx: int = 0) -> dict:
             )
         await session.commit()
 
-        svc = AgentService(
-            session, NoopPublisher(), LLMClient(LLMSettings(mock=mock))  # type: ignore[arg-type]
-        )
+        client = LLMClient(LLMSettings(mock=mock))  # type: ignore[arg-type]
+        svc = AgentService(session, NoopPublisher(), client)
         await svc.gather(DomainEvent(EventType.TICKET_AGENT_DISPATCHED, ticket_id))
         await session.commit()
 
@@ -207,6 +207,7 @@ async def run_case(case: dict, mock: bool, idx: int = 0) -> dict:
         "tools": [s.tool for s in steps],
         "stopped": "final" if run and run.status == "DONE" else (run.status if run else "NONE"),
         "ms": int((time.monotonic() - started) * 1000),
+        "usage": client.usage,
     }
 
 
@@ -263,8 +264,28 @@ async def main() -> None:
     print(f"转人工率 {to_human}/{total} = {to_human / total:.0%}（APPROVE 之外都算转人工）")
     print(f"平均步数 {statistics.mean(step_counts):.1f} | 平均耗时 {statistics.mean(durations):.0f}ms")
     print(f"工具使用分布 {sorted({t for _, r, _ in rows for t in r['tools']})}")
+
+    # token 成本（真实模型才有 usage；mock 为 None）
+    usages = [r.get("usage") or {} for _, r, _ in rows]
+    prompt = sum(u.get("prompt_tokens", 0) for u in usages)
+    completion = sum(u.get("completion_tokens", 0) for u in usages)
+    total_tokens = sum(u.get("total_tokens", 0) for u in usages)
+    if total_tokens:
+        print(f"Token 消耗：prompt {prompt} / completion {completion} / 总计 {total_tokens}")
+
     if args.repeat > 1:
         print(f"动作稳定率 {stable}/{total} = {stable / total:.0%}（重复 {args.repeat} 次结果完全一致的比例）")
+
+    # 错判回流集：把「实际动作不在期望集合」的样例落盘，供人工复核与提示词迭代
+    mis = [
+        {"name": case["name"], "desc": case["desc"], "expect": case["expect"],
+         "actual": r["action"], "steps": r["steps"], "tools": r["tools"]}
+        for case, r, ok in rows if not ok
+    ]
+    if mis:
+        out = Path(__file__).parent / "eval_misclassified.json"
+        out.write_text(json.dumps(mis, ensure_ascii=False, indent=2), encoding="utf-8")
+        print(f"错判回流集已写入 {out}（{len(mis)} 条）")
     print("=" * 72)
 
     if agree / total < args.min_agree:
