@@ -80,6 +80,7 @@
 <script>
 const API = "/api/v1";
 let TOKEN = null;
+const SKEY = "aftersale_staff_RISK";  // 按角色分键，可与其他端同时登录
 
 async function api(path, method = "GET", body = null) {
   const headers = { "Content-Type": "application/json" };
@@ -101,6 +102,7 @@ async function login() {
     if (!res.ok) throw new Error(data.message || res.status);
     TOKEN = (data.data || data).access_token;
     document.getElementById("who").textContent = name + "（已登录）";
+    localStorage.setItem(SKEY, JSON.stringify({ name: document.getElementById("name").value.trim(), token: TOKEN }));
     document.getElementById("loginPanel").style.display = "none";
     document.getElementById("main").style.display = "block";
     loadAll();
@@ -180,3 +182,17 @@ async function loadChanges() {
 </script>
 </body>
 </html>
+
+(function restore() {
+  try {
+    const s = JSON.parse(localStorage.getItem(SKEY) || "null");
+    if (s && s.token) {
+      TOKEN = s.token;
+      document.getElementById("who").textContent = (s.name || "账号") + "（已登录）";
+      document.getElementById("loginPanel").style.display = "none";
+      document.getElementById("main").style.display = "block";
+      if (typeof loadAll === "function") loadAll();
+      if (typeof loadDash === "function") { loadAll ? loadAll() : loadDash(); }
+    }
+  } catch (e) {}
+})();

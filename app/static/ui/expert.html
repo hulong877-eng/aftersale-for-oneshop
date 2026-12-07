@@ -68,6 +68,7 @@
 
 <script>
 const API = "/api/v1";
+const SKEY = "aftersale_staff_ADMIN";  // 按角色分键：与客服/财务/风控互不覆盖，可同时开多个端
 let TOKEN = null, TAB = "expert", CURRENT = null;
 
 async function call(path, method = "GET", body = null) {
@@ -86,12 +87,26 @@ async function login() {
   try {
     const d = await call("/auth/dev/staff-token", "POST", { username: name });
     TOKEN = d.access_token;
+    localStorage.setItem(SKEY, JSON.stringify({ name, token: TOKEN }));
     document.getElementById("who").textContent = name + "（已登录）";
     document.getElementById("loginPanel").style.display = "none";
     document.getElementById("main").style.display = "block";
     await loadList();
   } catch (e) { err.textContent = "登录失败：" + e.message; }
 }
+
+(function restore() {
+  try {
+    const s = JSON.parse(localStorage.getItem(SKEY) || "null");
+    if (s && s.token) {
+      TOKEN = s.token;
+      document.getElementById("who").textContent = (s.name || "admin_01") + "（已登录）";
+      document.getElementById("loginPanel").style.display = "none";
+      document.getElementById("main").style.display = "block";
+      loadList();
+    }
+  } catch (e) { /* 忽略损坏会话 */ }
+})();
 
 function switchTab(t) {
   TAB = t;
