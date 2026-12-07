@@ -88,4 +88,6 @@ jobs:
       - name: Install
         run: pip install -e ".[dev]"
       - name: MySQL integration tests
-        run: pytest -m "mysql" tests/test_fund_service.py tests/test_fund_retry.py tests/test_review_service.py -q
+        run: |
+          pytest tests/test_fund_service.py tests/test_fund_retry.py tests/test_review_service.py -q
+          pytest -m "mysql" -q

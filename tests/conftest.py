@@ -39,8 +39,13 @@ async def session_factory(tmp_path):
     if test_db:
         engine = create_async_engine(test_db)
         async with engine.begin() as conn:
+            # MySQL 外键约束下 drop_all 可能因表依赖顺序报错：显式关 FK 再重建
+            from sqlalchemy import text
+
+            await conn.execute(text("SET FOREIGN_KEY_CHECKS=0"))
             await conn.run_sync(Base.metadata.drop_all)
             await conn.run_sync(Base.metadata.create_all)
+            await conn.execute(text("SET FOREIGN_KEY_CHECKS=1"))
     else:
         db_file = tmp_path / "test.db"
         engine = create_async_engine(f"sqlite+aiosqlite:///{db_file}")
