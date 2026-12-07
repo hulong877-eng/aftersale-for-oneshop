@@ -206,7 +206,7 @@ def main() -> None:
     with httpx.Client(timeout=15.0) as client:
         try:
             client.get(f"{MOCK}/healthz").raise_for_status()
-            client.get("http://127.0.0.1:8000/healthz").raise_for_status()
+            client.get(os.environ.get("APP_BASE", "http://127.0.0.1:8000") + "/healthz").raise_for_status()
         except httpx.HTTPError as exc:
             print(f"请先启动 mock(8001) 与 app(8000)：{exc}")
             sys.exit(1)
