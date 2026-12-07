@@ -5,6 +5,7 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.time import utc_now_naive
 from app.domain.actor import SYSTEM
 from app.domain.enums import (
     EventType,
@@ -42,7 +43,7 @@ async def escalate_timeouts(
     """
     from app.infrastructure.metrics import expert_review_timeout_total
 
-    now_naive = datetime.now(UTC).replace(tzinfo=None)
+    now_naive = utc_now_naive()
     rows = list(
         (
             await session.scalars(
@@ -177,7 +178,7 @@ async def rescue_stuck_new_tickets(
     - 滞留 < 上限：重新投递一条新的 TICKET_CREATED（新事件 id，避免被去重挡住）；
     - 超过上限：转人工（PENDING_REVIEW），保证「最坏也能被人看到」，绝不无限重投。
     """
-    now_naive = datetime.now(UTC).replace(tzinfo=None)
+    now_naive = utc_now_naive()
     deadline = now_naive - timedelta(minutes=older_than_minutes)
     rows = list(
         await session.scalars(
@@ -273,7 +274,7 @@ async def rescue_stuck_processing_tickets(
 
     同时把超时仍 RUNNING 的 Agent 运行标记为 FAILED，避免前端一直显示"取证中"。
     """
-    now_naive = datetime.now(UTC).replace(tzinfo=None)
+    now_naive = utc_now_naive()
     deadline = now_naive - timedelta(minutes=older_than_minutes)
     stats = {"redelivered": 0, "escalated": 0, "skipped": 0, "stale_runs": 0}
 

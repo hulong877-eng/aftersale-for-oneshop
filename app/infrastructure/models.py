@@ -2,7 +2,7 @@
 
 时间统一存 UTC naive（MySQL/SQLite 兼容），仓库层负责与 domain 层的 aware datetime 转换。
 """
-from datetime import UTC, datetime
+from datetime import datetime
 from decimal import Decimal
 
 from sqlalchemy import (
@@ -38,7 +38,10 @@ from app.infrastructure.db import Base
 # 统一使用 DATETIME(6) 微秒精度（SQLite 原生微秒，不受影响）。
 DT = DateTime().with_variant(MYSQL_DATETIME(fsp=6), "mysql")
 def utcnow_naive() -> datetime:
-    return datetime.now(UTC).replace(tzinfo=None)
+    # 单一时间源：统一从 core.time 取，避免散落 datetime.now(UTC).replace(...)
+    from app.core.time import utc_now_naive
+
+    return utc_now_naive()
 
 
 class TicketModel(Base):

@@ -7,11 +7,12 @@
 - MQ 关闭环境下不投递、不置 sent_at（避免"没发"被标成"已发"）。
 """
 import logging
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.time import utc_now_naive
 from app.domain.enums import EventType
 from app.domain.events import DomainEvent
 from app.infrastructure.events import EventPublisher
@@ -27,7 +28,7 @@ BACKOFF_MAX_SECONDS = 300
 
 def _next_retry_at(attempts: int) -> datetime:
     delay = min(BACKOFF_BASE_SECONDS * (2 ** max(attempts - 1, 0)), BACKOFF_MAX_SECONDS)
-    return datetime.now(UTC).replace(tzinfo=None) + timedelta(seconds=delay)
+    return utc_now_naive() + timedelta(seconds=delay)
 
 
 def stage_event(session: AsyncSession, event: DomainEvent) -> None:
@@ -58,7 +59,7 @@ async def deliver_pending(
                 TicketEventOutboxModel.dead_lettered_at.is_(None),
                 or_(
                     TicketEventOutboxModel.next_retry_at.is_(None),
-                    TicketEventOutboxModel.next_retry_at <= datetime.now(UTC).replace(tzinfo=None),
+                    TicketEventOutboxModel.next_retry_at <= utc_now_naive(),
                 ),
             )
             .order_by(TicketEventOutboxModel.id)
@@ -66,7 +67,7 @@ async def deliver_pending(
         )
     )
     sent = 0
-    now = datetime.now(UTC).replace(tzinfo=None)
+    now = utc_now_naive()
     for row in rows:
         try:
             message = row.payload or {}

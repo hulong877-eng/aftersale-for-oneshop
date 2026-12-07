@@ -10,6 +10,7 @@ import json
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.time import utc_now_naive
 from app.infrastructure.models import TicketAgentRunModel, TicketAgentStepModel
 
 MAX_RESULT_CHARS = 16_000  # 单步结果上限：超出只留摘要（原文仍可从业务表/上游取）
@@ -116,11 +117,10 @@ class AgentRunRepository:
         error: str | None = None,
         finished_at=None,
     ) -> None:
-        from datetime import UTC, datetime
 
         run.status = status
         run.error = (error or "")[:255] or None
-        run.finished_at = finished_at or datetime.now(UTC).replace(tzinfo=None)
+        run.finished_at = finished_at or utc_now_naive()
         await session.flush()
 
     async def steps(

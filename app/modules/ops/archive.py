@@ -15,6 +15,7 @@ from sqlalchemy.engine import CursorResult
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
+from app.core.time import utc_now_naive
 from app.domain.enums import LifecycleStatus
 from app.infrastructure.models import TicketModel
 
@@ -30,7 +31,7 @@ async def archive_closed_tickets(
     del limit  # SQLAlchemy 通用 Update 无 limit；幂等条件保证安全，批量大小由索引与执行计划控制
     days = older_than_days if older_than_days is not None else get_settings().archive_after_days
     cutoff = (datetime.now(UTC) - timedelta(days=days)).replace(tzinfo=None)
-    now = datetime.now(UTC).replace(tzinfo=None)
+    now = utc_now_naive()
     result = cast(
         CursorResult[Any],
         await session.execute(

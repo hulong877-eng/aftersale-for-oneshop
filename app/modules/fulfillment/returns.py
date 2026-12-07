@@ -9,11 +9,11 @@
 签收通过才会 stage TICKET_APPROVED，因此结构上不存在「货没回来就打款」。
 """
 import logging
-from datetime import UTC, datetime
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.time import utc_now_naive
 from app.domain.actor import Actor
 from app.domain.enums import EventType, OperatorRole, TicketStatus
 from app.domain.events import DomainEvent
@@ -75,7 +75,7 @@ class ReturnService:
         before = ticket.snapshot()
         row.carrier = carrier
         row.tracking_no = tracking_no
-        row.submitted_at = datetime.now(UTC).replace(tzinfo=None)
+        row.submitted_at = utc_now_naive()
         row.status = SHIPPED
         await record_audit(
             self.session, ticket, "RETURN_SHIPPED", actor,
@@ -97,7 +97,7 @@ class ReturnService:
             raise BusinessRuleViolation(f"退货核验已完成：{row.status}")
 
         before = ticket.snapshot()
-        row.received_at = datetime.now(UTC).replace(tzinfo=None)
+        row.received_at = utc_now_naive()
         row.check_note = note
 
         if accepted:

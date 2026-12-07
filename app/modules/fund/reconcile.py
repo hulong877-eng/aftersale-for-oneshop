@@ -11,6 +11,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
+from app.core.time import utc_now_naive
 from app.domain.actor import SYSTEM
 from app.domain.enums import (
     EventType,
@@ -172,7 +173,7 @@ async def reconcile_once(
                 fund.paid_at = (
                     datetime.fromisoformat(real.paid_at).replace(tzinfo=None)
                     if real.paid_at
-                    else datetime.now(UTC).replace(tzinfo=None)
+                    else utc_now_naive()
                 )
                 await session.flush()
                 await svc.apply_callback_by_fund_id(fund.fund_id, "SUCCESS")
