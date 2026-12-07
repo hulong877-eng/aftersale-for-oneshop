@@ -23,17 +23,18 @@ async def main(password: str) -> None:
     if not url:
         raise SystemExit("缺少 DB_URL 环境变量（请在 app 容器内运行）")
 
+    # bcrypt 每次约 0.2~0.3s：只用算一次哈希，然后全部复用
+    digest = hash_password(password)
+
     engine = create_async_engine(url)
     total = {"buyer_account": 0, "sys_user": 0}
     async with engine.begin() as conn:
         for table, id_col in (("buyer_account", "buyer_id"), ("sys_user", "username")):
-            ids = (await conn.execute(text(f"SELECT {id_col} FROM `{table}`"))).scalars().all()
-            for ident in ids:
-                await conn.execute(
-                    text(f"UPDATE `{table}` SET password_hash = :h WHERE `{id_col}` = :i"),
-                    {"h": hash_password(password), "i": ident},
-                )
-            total[table] = len(ids)
+            result = await conn.execute(
+                text(f"UPDATE `{table}` SET password_hash = :h"),
+                {"h": digest},
+            )
+            total[table] = result.rowcount or 0
     await engine.dispose()
     print(
         f"[ok] 密码已重置为 {password}："
