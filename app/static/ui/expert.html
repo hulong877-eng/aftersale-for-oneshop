@@ -4,74 +4,78 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>售后 · 主管复核台</title>
-<link rel="stylesheet" href="style.css?v=20261206a">
+<link rel="stylesheet" href="style.css?v=20261207a">
 <style>
   body{background:#f5f6f8}
   .wrap{max-width:1180px;margin:0 auto;padding:20px}
   .top{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}
   .top h1{font-size:18px;margin:0}
-  .top .who{font-size:13px;color:#666}
+  .tabs{display:flex;gap:8px;margin-bottom:12px}
+  .tabs button{border:1px solid #dfe3e8;background:#fff;padding:6px 14px;border-radius:8px;cursor:pointer;font-size:13px}
+  .tabs button.active{background:#4b7bec;color:#fff;border-color:#4b7bec}
   .cols{display:grid;grid-template-columns:360px 1fr;gap:16px}
   .panel{background:#fff;border:1px solid #e6e8eb;border-radius:10px;padding:14px}
   .item{padding:10px;border:1px solid #eceef1;border-radius:8px;margin-bottom:8px;cursor:pointer}
   .item:hover{border-color:#4b7bec}
   .item.active{border-color:#4b7bec;background:#f2f6ff}
-  .item .tid{font-family:ui-monospace,Menlo,monospace;font-size:13px}
-  .item .meta{font-size:12px;color:#777;margin-top:4px}
-  .tag{display:inline-block;font-size:11px;padding:1px 6px;border-radius:10px;background:#fff3e0;color:#b26a00;margin-left:6px}
+  .tid{font-family:ui-monospace,Menlo,monospace;font-size:13px}
+  .meta{font-size:12px;color:#777;margin-top:4px}
+  .tag{display:inline-block;font-size:11px;padding:1px 6px;border-radius:10px;margin-left:6px}
+  .tag.expert{background:#e8f0ff;color:#2b5fd9}
+  .tag.risk{background:#ffe9e9;color:#c0392b}
   .trail{margin-top:10px;border-top:1px dashed #e6e8eb;padding-top:10px}
   .trail h3{font-size:13px;margin:0 0 8px}
   .trail .row{font-size:12px;color:#444;padding:4px 0;border-bottom:1px dotted #f0f1f3}
   .trail .row.approval{color:#1a7f37}
-  .trail .who{color:#888}
-  .actions{margin-top:12px;display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap}
-  .actions input,.actions textarea{font-size:13px}
   .muted{color:#888;font-size:13px}
   .err{color:#c7254e;font-size:13px}
+  .badge{display:inline-block;font-size:11px;padding:1px 8px;border-radius:10px;background:#ffe9e9;color:#c0392b;margin-left:8px}
 </style>
 </head>
 <body>
 <div class="wrap">
   <div class="top">
-    <h1>主管复核台 <span class="muted">（客服升级上来的工单）</span></h1>
-    <div class="who" id="who">未登录</div>
+    <h1>主管复核台</h1>
+    <div class="muted" id="who">未登录</div>
   </div>
 
   <div class="panel" id="loginPanel">
     <div class="muted">用主管账号登录（admin_ 前缀）</div>
     <div style="margin-top:8px;display:flex;gap:8px">
-      <input id="name" placeholder="admin_01" value="admin_01" style="padding:6px 8px">
+      <input id="name" value="admin_01" style="padding:6px 8px">
       <button onclick="login()">登录</button>
     </div>
     <div class="err" id="loginErr"></div>
   </div>
 
-  <div class="cols" id="main" style="display:none">
-    <div class="panel">
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
-        <strong>待主管裁决</strong>
-        <button class="ghost" onclick="loadList()">刷新</button>
-      </div>
-      <div id="list"></div>
+  <div id="main" style="display:none">
+    <div class="tabs">
+      <button id="tabExpert" class="active" onclick="switchTab('expert')">待主管裁决</button>
+      <button id="tabRisk" onclick="switchTab('risk')">高危清单</button>
     </div>
-    <div class="panel">
-      <div id="detail" class="muted">左侧选择一张工单</div>
+    <div class="cols">
+      <div class="panel">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+          <strong id="listTitle">待主管裁决</strong>
+          <button onclick="loadList()">刷新</button>
+        </div>
+        <div id="list"></div>
+      </div>
+      <div class="panel"><div id="detail" class="muted">左侧选择一张工单</div></div>
     </div>
   </div>
 </div>
 
 <script>
 const API = "/api/v1";
-let TOKEN = null;
+let TOKEN = null, TAB = "expert", CURRENT = null;
 
 async function call(path, method = "GET", body = null) {
   const headers = { "Content-Type": "application/json" };
   if (TOKEN) headers.Authorization = "Bearer " + TOKEN;
-  const res = await fetch(API + path, {
-    method, headers, body: body ? JSON.stringify(body) : null,
-  });
+  const res = await fetch(API + path, { method, headers, body: body ? JSON.stringify(body) : null });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.message || data.detail || ("HTTP " + res.status));
+  if (!res.ok) throw new Error(data.message || JSON.stringify(data.detail || {}) || ("HTTP " + res.status));
   return data.data !== undefined ? data.data : data;
 }
 
@@ -84,65 +88,77 @@ async function login() {
     TOKEN = d.access_token;
     document.getElementById("who").textContent = name + "（已登录）";
     document.getElementById("loginPanel").style.display = "none";
-    document.getElementById("main").style.display = "grid";
+    document.getElementById("main").style.display = "block";
     await loadList();
-  } catch (e) {
-    err.textContent = "登录失败：" + e.message;
-  }
+  } catch (e) { err.textContent = "登录失败：" + e.message; }
+}
+
+function switchTab(t) {
+  TAB = t;
+  document.getElementById("tabExpert").classList.toggle("active", t === "expert");
+  document.getElementById("tabRisk").classList.toggle("active", t === "risk");
+  document.getElementById("listTitle").textContent = t === "expert" ? "待主管裁决" : "高危清单";
+  loadList();
 }
 
 async function loadList() {
   const box = document.getElementById("list");
   box.innerHTML = '<div class="muted">加载中…</div>';
   try {
-    const d = await call("/cs/todos?status=EXPERT_REVIEW&limit=50");
-    const items = d.items || [];
-    if (!items.length) {
-      box.innerHTML = '<div class="muted">暂无待主管裁决的工单</div>';
-      return;
+    let items = [];
+    if (TAB === "expert") {
+      const d = await call("/cs/todos?status=EXPERT_REVIEW&limit=50");
+      items = d.items || [];
+    } else {
+      const d = await call("/cs/high-risk?limit=50");
+      items = d.items || [];
     }
-    box.innerHTML = items.map((t) => `
-      <div class="item" data-id="${t.ticket_id}" onclick="pick('${t.ticket_id}')">
-        <div class="tid">${t.ticket_id}<span class="tag">待主管</span></div>
-        <div class="meta">订单 ${t.order_id} · 诉求 ${t.claim_amount} · 风险 ${t.risk_level || "-"}</div>
-      </div>`).join("");
-  } catch (e) {
-    box.innerHTML = '<div class="err">加载失败：' + e.message + "</div>";
-  }
+    if (!items.length) { box.innerHTML = '<div class="muted">暂无数据</div>'; return; }
+    box.innerHTML = items.map((t) => {
+      const tags = [];
+      if (t.expert_flag) tags.push('<span class="tag expert">待专家</span>');
+      if (t.risk_source || t.is_high_risk) tags.push('<span class="tag risk">高危</span>');
+      return `<div class="item" data-id="${t.ticket_id}" onclick="pick('${t.ticket_id}')">
+        <div class="tid">${t.ticket_id}${tags.join("")}</div>
+        <div class="meta">订单 ${t.order_id} · 诉求 ${t.claim_amount}${t.risk_source ? " · " + t.risk_source : ""}</div>
+      </div>`;
+    }).join("");
+  } catch (e) { box.innerHTML = '<div class="err">加载失败：' + e.message + "</div>"; }
 }
 
 async function pick(id) {
-  document.querySelectorAll(".item").forEach((el) => {
-    el.classList.toggle("active", el.dataset.id === id);
-  });
+  CURRENT = id;
+  document.querySelectorAll(".item").forEach((el) => el.classList.toggle("active", el.dataset.id === id));
   const box = document.getElementById("detail");
   box.innerHTML = '<div class="muted">加载中…</div>';
   try {
     const d = await call("/cs/tickets/" + id);
     const t = d.ticket || {};
+    const f = d.risk_flags || {};
     const trail = (d.audit_trail || []).map((r) => `
       <div class="row ${r.approval ? "approval" : ""}">
-        <b>${r.action}</b> · <span class="who">${r.actor}（${r.role}）</span>
-        ${r.at ? " · " + r.at.replace("T", " ").slice(0, 19) : ""}
-        ${r.note ? "<br>" + r.note : ""}
+        <b>${r.action}</b> · <span class="muted">${r.actor}（${r.role}）</span>
+        ${r.at ? " · " + r.at.replace("T", " ").slice(0, 19) : ""}${r.note ? "<br>" + r.note : ""}
       </div>`).join("") || '<div class="muted">暂无记录</div>';
+    const badges = [];
+    if (f.is_high_risk) badges.push(`<span class="badge">高危：${f.risk_source || "-"}</span>`);
+    if (f.expert_flag) badges.push('<span class="tag expert">待专家</span>');
 
     box.innerHTML = `
-      <div><strong>${t.ticket_id}</strong> · 状态 ${t.status} · 诉求 ${t.claim_amount}</div>
+      <div><strong>${t.ticket_id}</strong> · 状态 ${t.status} · 诉求 ${t.claim_amount}${badges.join("")}</div>
       <div class="muted" style="margin-top:6px">订单 ${t.order_id} · 买家 ${t.buyer_id}</div>
       <div class="trail"><h3>审批 / 裁决留痕</h3>${trail}</div>
-      <div class="actions">
+      <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap">
         <label>金额 <input id="amount" value="${t.claim_amount}" style="width:90px"></label>
-        <label>理由 <textarea id="note" rows="2" style="width:320px" placeholder="主管复核意见（必填）"></textarea></label>
+        <input id="note" placeholder="复核意见（必填）" style="width:360px;padding:6px 8px">
       </div>
-      <div class="actions">
-        <button onclick="decide('${t.ticket_id}', 'APPROVE_REFUND_ONLY')">同意退款</button>
-        <button class="ghost" onclick="decide('${t.ticket_id}', 'REJECT')">驳回</button>
+      <div style="margin-top:10px;display:flex;gap:8px">
+        <button onclick="decide('${t.ticket_id}','APPROVE_REFUND_ONLY')">同意退款</button>
+        <button onclick="decide('${t.ticket_id}','REJECT')">驳回</button>
+        <button onclick="flagExpert('${t.ticket_id}')">标记待专家</button>
       </div>
       <div class="err" id="decideErr"></div>`;
-  } catch (e) {
-    box.innerHTML = '<div class="err">加载失败：' + e.message + "</div>";
-  }
+  } catch (e) { box.innerHTML = '<div class="err">加载失败：' + e.message + "</div>"; }
 }
 
 async function decide(id, solution) {
@@ -153,15 +169,21 @@ async function decide(id, solution) {
   if (!note) { err.textContent = "请填写复核意见"; return; }
   try {
     await call("/cs/tickets/" + id + "/verdict", "POST", {
-      verdict_solution: solution,
-      verdict_note: note,
+      verdict_solution: solution, verdict_note: note,
       amount: solution === "REJECT" ? null : amount,
     });
-    await loadList();
-    await pick(id);
-  } catch (e) {
-    err.textContent = "提交失败：" + e.message;
-  }
+    await loadList(); await pick(id);
+  } catch (e) { err.textContent = "提交失败：" + e.message; }
+}
+
+async function flagExpert(id) {
+  const note = document.getElementById("note").value.trim() || "疑难争议，请资深复核";
+  try {
+    await call("/cs/tickets/" + id + "/review", "POST", {
+      action: "expert", amount: null, note, labels: null,
+    });
+    await loadList(); await pick(id);
+  } catch (e) { document.getElementById("decideErr").textContent = "标记失败：" + e.message; }
 }
 </script>
 </body>

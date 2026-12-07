@@ -163,6 +163,15 @@ async def aggregate_detail(
             .limit(30)
         )
     )
+    # 高危/专家标记（托管列，实体不带，直接读模型）
+    from app.infrastructure.models import TicketModel as _TM2
+
+    row = await session.get(_TM2, ticket_id)
+    detail["risk_flags"] = {
+        "is_high_risk": bool(getattr(row, "is_high_risk", 0)),
+        "risk_source": getattr(row, "risk_source", None),
+        "expert_flag": bool(getattr(row, "expert_flag", 0)),
+    }
     detail["audit_trail"] = [
         {
             "seq": row.seq_no,
