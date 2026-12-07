@@ -120,6 +120,12 @@ class Settings(BaseSettings):
             problems.append("JWT_SECRET 必须替换为 32+ 字节随机串")
         if self.fund.callback_sign_secret == "aftersale-demo-secret":
             problems.append("FUND_CALLBACK_SIGN_SECRET 必须替换为真实密钥")
+        if "aftersale:aftersale@" in self.db_url:
+            problems.append("DB_URL 不得使用默认口令 aftersale:aftersale")
+        if "guest:guest@" in self.rabbitmq_url:
+            problems.append("RABBITMQ_URL 不得使用默认口令 guest:guest")
+        if "127.0.0.1" in self.fund.callback_base_url or "localhost" in self.fund.callback_base_url:
+            problems.append("FUND_CALLBACK_BASE_URL 必须是可公网回调的真实地址")
         if self.dev_auth_enabled:
             problems.append("非开发环境必须关闭 DEV_AUTH_ENABLED")
         if problems:

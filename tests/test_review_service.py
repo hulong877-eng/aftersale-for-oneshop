@@ -213,9 +213,8 @@ async def test_large_amount_marks_high_risk(session):
     """大额审批自动打高危标记（来源可追溯）"""
     from sqlalchemy import select
 
-    from app.infrastructure.models import TicketModel
-
     from app.core.config import get_settings
+    from app.infrastructure.models import TicketModel
 
     object.__setattr__(get_settings().risk, "high_risk_amount", 100.0)  # 测试用低阈值
     tid = await setup_reviewable(session, claim_amount=199.0)
