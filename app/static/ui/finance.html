@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>售后 · 财务对账台</title>
+<link rel="stylesheet" href="style.css?v=20261208a">
+<style>
+  body{background:#f5f6f8;font-family:system-ui,"Microsoft YaHei",sans-serif}
+  .wrap{max-width:1180px;margin:0 auto;padding:20px}
+  .top{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}
+  .top h1{font-size:18px;margin:0}
+  .panel{background:#fff;border:1px solid #e6e8eb;border-radius:10px;padding:14px;margin-bottom:16px}
+  .panel h2{font-size:15px;margin:0 0 10px}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th,td{padding:6px 8px;border-bottom:1px solid #f0f1f3;text-align:left}
+  th{color:#777;font-weight:500}
+  .muted{color:#888;font-size:13px}
+  .err{color:#c7254e;font-size:13px}
+  button{padding:5px 12px;border:1px solid #dfe3e8;background:#fff;border-radius:6px;cursor:pointer;font-size:12px}
+  button.primary{background:#4b7bec;color:#fff;border-color:#4b7bec}
+  .kv{display:flex;gap:24px;flex-wrap:wrap;font-size:13px}
+  .kv b{font-size:18px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <h1>财务对账台 <span class="muted">（只管钱，不改裁决）</span></h1>
+    <div class="muted" id="who">未登录</div>
+  </div>
+
+  <div class="panel" id="loginPanel">
+    <div class="muted">用财务账号登录</div>
+    <div style="margin-top:8px;display:flex;gap:8px">
+      <input id="name" value="fin_01" style="padding:6px 8px">
+      <button class="primary" onclick="login()">登录</button>
+    </div>
+    <div class="err" id="loginErr"></div>
+  </div>
+
+  <div id="main" style="display:none">
+    <div class="panel">
+      <h2>对账概览</h2>
+      <div class="kv" id="summary"></div>
+    </div>
+
+    <div class="panel">
+      <h2>资金流水 <button onclick="loadAll()">刷新</button></h2>
+      <div id="records"></div>
+    </div>
+
+    <div class="panel">
+      <h2>悬单（打款失败/超时）</h2>
+      <div id="suspend"></div>
+    </div>
+    <div class="err" id="opErr"></div>
+  </div>
+</div>
+
+<script>
+const API = "/api/v1";
+let TOKEN = null;
+
+async function call(path, method = "GET") {
+  const headers = { "Content-Type": "application/json" };
+  if (TOKEN) headers.Authorization = "Bearer " + TOKEN;
+  const res = await fetch(API + path, { method, headers });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.message || JSON.stringify(data.detail || {}) || ("HTTP " + res.status));
+  return data.data !== undefined ? data.data : data;
+}
+
+async function login() {
+  const name = document.getElementById("name").value.trim();
+  try {
+    const d = await call("/auth/dev/staff-token", "POST", {});
+    TOKEN = d.access_token;
+  } catch (e) {
+    // dev 接口需要 POST body，这里用 fetch 直接发
+    const res = await fetch(API + "/auth/dev/staff-token", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ username: name }),
+    });
+    const data = await res.json();
+    if (!res.ok) { document.getElementById("loginErr").textContent = "登录失败：" + (data.message || res.status); return; }
+    TOKEN = (data.data || data).access_token;
+  }
+  document.getElementById("who").textContent = name + "（已登录）";
+  document.getElementById("loginPanel").style.display = "none";
+  document.getElementById("main").style.display = "block";
+  await loadAll();
+}
+
+async function loadAll() {
+  await Promise.all([loadReconcile(), loadRecords(), loadSuspend()]);
+}
+
+async function loadReconcile() {
+  const box = document.getElementById("summary");
+  try {
+    const d = await call("/finance/reconcile");
+    const entries = Object.entries(d).filter(([k]) => typeof d[k] !== "object");
+    box.innerHTML = entries.length
+      ? entries.map(([k, v]) => `<div><div class="muted">${k}</div><b>${v}</b></div>`).join("")
+      : '<span class="muted">暂无对账数据</span>';
+  } catch (e) { box.innerHTML = '<span class="err">' + e.message + "</span>"; }
+}
+
+async function loadRecords() {
+  const box = document.getElementById("records");
+  try {
+    const d = await call("/finance/fund-records?limit=20");
+    const items = d.items || [];
+    if (!items.length) { box.innerHTML = '<div class="muted">暂无流水</div>'; return; }
+    box.innerHTML = `<table><tr><th>工单</th><th>金额</th><th>状态</th><th>fund_id</th><th>时间</th></tr>
+      ${items.map((r) => `<tr><td>${r.ticket_id || "-"}</td><td>${r.amount || "-"}</td>
+        <td>${r.status || "-"}</td><td>${r.fund_id || "-"}</td><td>${(r.created_at || "").replace("T", " ").slice(0, 19)}</td></tr>`).join("")}
+    </table>`;
+  } catch (e) { box.innerHTML = '<div class="err">' + e.message + "</div>"; }
+}
+
+async function loadSuspend() {
+  const box = document.getElementById("suspend");
+  try {
+    const d = await call("/finance/reconcile");
+    const rows = d.suspended || d.items || [];
+    if (!rows.length) { box.innerHTML = '<div class="muted">暂无悬单</div>'; return; }
+    box.innerHTML = `<table><tr><th>工单</th><th>金额</th><th>状态</th><th>操作</th></tr>
+      ${rows.map((r) => `<tr><td>${r.ticket_id}</td><td>${r.amount || "-"}</td><td>${r.status || "-"}</td>
+        <td><button onclick="retry('${r.ticket_id}')">重试打款</button>
+            <button onclick="closeTicket('${r.ticket_id}')">人工关单</button></td></tr>`).join("")}
+    </table>`;
+  } catch (e) { box.innerHTML = '<div class="muted">悬单数据需要 reconcile 接口返回 suspended 字段</div>'; }
+}
+
+async function retry(id) {
+  try { await call(`/finance/tickets/${id}/retry`, "POST"); await loadAll(); }
+  catch (e) { document.getElementById("opErr").textContent = "重试失败：" + e.message; }
+}
+
+async function closeTicket(id) {
+  if (!confirm("确认人工关闭该工单？")) return;
+  try { await call(`/finance/tickets/${id}/close`, "POST"); await loadAll(); }
+  catch (e) { document.getElementById("opErr").textContent = "关单失败：" + e.message; }
+}
+</script>
+</body>
+</html>

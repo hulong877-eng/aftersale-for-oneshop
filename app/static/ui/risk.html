@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>售后 · 风控台</title>
+<link rel="stylesheet" href="style.css?v=20261208a">
+<style>
+  body{background:#f5f6f8;font-family:system-ui,"Microsoft YaHei",sans-serif}
+  .wrap{max-width:1180px;margin:0 auto;padding:20px}
+  .top{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}
+  .top h1{font-size:18px;margin:0}
+  .panel{background:#fff;border:1px solid #e6e8eb;border-radius:10px;padding:14px;margin-bottom:16px}
+  .panel h2{font-size:15px;margin:0 0 10px}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th,td{padding:6px 8px;border-bottom:1px solid #f0f1f3;text-align:left}
+  th{color:#777;font-weight:500}
+  .muted{color:#888;font-size:13px}
+  .err{color:#c7254e;font-size:13px}
+  button{padding:5px 12px;border:1px solid #dfe3e8;background:#fff;border-radius:6px;cursor:pointer;font-size:12px}
+  button.primary{background:#c0392b;color:#fff;border-color:#c0392b}
+  .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .kv{display:flex;gap:24px;flex-wrap:wrap;font-size:13px}
+  .kv b{font-size:18px}
+  .tag{display:inline-block;font-size:11px;padding:1px 6px;border-radius:10px;background:#ffe9e9;color:#c0392b;margin-left:6px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <h1>风控台 <span class="muted">（只否决/打标，不批钱）</span></h1>
+    <div class="muted" id="who">未登录</div>
+  </div>
+
+  <div class="panel" id="loginPanel">
+    <div class="muted">用风控账号登录</div>
+    <div class="row" style="margin-top:8px">
+      <input id="name" value="risk_01" style="padding:6px 8px">
+      <button class="primary" onclick="login()">登录</button>
+    </div>
+    <div class="err" id="loginErr"></div>
+  </div>
+
+  <div id="main" style="display:none">
+    <div class="panel">
+      <h2>风险看板</h2>
+      <div class="kv" id="dash"></div>
+    </div>
+
+    <div class="panel">
+      <h2>买家画像 / 黑名单</h2>
+      <div class="row">
+        <input id="buyer" placeholder="buyer_0001" style="padding:6px 8px">
+        <button onclick="loadUser()">查询</button>
+        <button onclick="mark('blacklist')">拉黑</button>
+        <button onclick="mark('whitelist')">豁免</button>
+        <input id="note" placeholder="变更原因（必填）" style="padding:6px 8px;width:240px">
+      </div>
+      <div id="userBox" class="muted" style="margin-top:10px">输入买家 ID 查询</div>
+    </div>
+
+    <div class="panel">
+      <h2>规则阈值 <button onclick="loadRules()">刷新</button></h2>
+      <div id="rules"></div>
+    </div>
+
+    <div class="panel">
+      <h2>规则变更历史</h2>
+      <div class="row">
+        <input id="ruleCode" value="R1_SINGLE_MAX" style="padding:6px 8px">
+        <button onclick="loadChanges()">查询</button>
+      </div>
+      <div id="changes" class="muted" style="margin-top:10px"></div>
+    </div>
+
+    <div class="err" id="opErr"></div>
+  </div>
+</div>
+
+<script>
+const API = "/api/v1";
+let TOKEN = null;
+
+async function api(path, method = "GET", body = null) {
+  const headers = { "Content-Type": "application/json" };
+  if (TOKEN) headers.Authorization = "Bearer " + TOKEN;
+  const res = await fetch(API + path, { method, headers, body: body ? JSON.stringify(body) : null });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.message || JSON.stringify(data.detail || {}) || ("HTTP " + res.status));
+  return data.data !== undefined ? data.data : data;
+}
+
+async function login() {
+  const name = document.getElementById("name").value.trim();
+  try {
+    const res = await fetch(API + "/auth/dev/staff-token", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ username: name }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.message || res.status);
+    TOKEN = (data.data || data).access_token;
+    document.getElementById("who").textContent = name + "（已登录）";
+    document.getElementById("loginPanel").style.display = "none";
+    document.getElementById("main").style.display = "block";
+    loadAll();
+  } catch (e) { document.getElementById("loginErr").textContent = "登录失败：" + e.message; }
+}
+
+async function loadAll() { await Promise.all([loadDash(), loadRules()]); }
+
+async function loadDash() {
+  const box = document.getElementById("dash");
+  try {
+    const d = await api("/risk/dashboard");
+    const entries = Object.entries(d).filter(([, v]) => typeof v !== "object" || v === null);
+    box.innerHTML = entries.length
+      ? entries.map(([k, v]) => `<div><div class="muted">${k}</div><b>${v}</b></div>`).join("")
+      : '<span class="muted">暂无数据</span>';
+  } catch (e) { box.innerHTML = '<span class="err">' + e.message + "</span>"; }
+}
+
+async function loadUser() {
+  const id = document.getElementById("buyer").value.trim();
+  const box = document.getElementById("userBox");
+  try {
+    const d = await api("/risk/users/" + id);
+    box.innerHTML = `<b>${id}</b> · 标签 ${JSON.stringify(d.tags || [])} · 备注 ${d.remark || "-"}`;
+  } catch (e) { box.innerHTML = '<span class="err">' + e.message + "</span>"; }
+}
+
+async function mark(action) {
+  const id = document.getElementById("buyer").value.trim();
+  const note = document.getElementById("note").value.trim();
+  if (!note) { document.getElementById("opErr").textContent = "变更必须填写原因"; return; }
+  try {
+    await api(`/risk/users/${id}/mark`, "POST", { action, note });
+    document.getElementById("opErr").textContent = "已提交：" + action;
+    loadUser();
+  } catch (e) { document.getElementById("opErr").textContent = "失败：" + e.message; }
+}
+
+async function loadRules() {
+  const box = document.getElementById("rules");
+  try {
+    const d = await api("/risk/rules");
+    const rules = d.rules || d;
+    const rows = Object.entries(rules).map(([code, v]) => `
+      <tr><td>${code}</td><td>${v.enabled ? "开" : "关"}</td>
+      <td>${JSON.stringify(v.params || {})}</td>
+      <td><button onclick="editRule('${code}')">修改</button></td></tr>`);
+    box.innerHTML = `<table><tr><th>规则</th><th>开关</th><th>参数</th><th>操作</th></tr>${rows.join("")}</table>`;
+  } catch (e) { box.innerHTML = '<div class="err">' + e.message + "</div>"; }
+}
+
+async function editRule(code) {
+  const raw = prompt("输入新参数 JSON，例如 {\"max_amount\":150}");
+  if (!raw) return;
+  let params;
+  try { params = JSON.parse(raw); } catch { alert("JSON 格式错误"); return; }
+  try {
+    await api("/risk/rules/" + code, "PUT", { enabled: true, params });
+    loadRules(); loadChanges();
+  } catch (e) { document.getElementById("opErr").textContent = "修改失败：" + e.message; }
+}
+
+async function loadChanges() {
+  const code = document.getElementById("ruleCode").value.trim();
+  const box = document.getElementById("changes");
+  try {
+    const d = await api(`/risk/rules/${code}/changes?limit=20`);
+    const items = d.items || [];
+    box.innerHTML = items.length
+      ? items.map((r) => `<div style="border-bottom:1px dotted #eee;padding:5px 0">
+          <b>${r.changed_by}</b> · ${(r.changed_at || "").replace("T", " ").slice(0, 19)}<br>
+          旧 ${JSON.stringify(r.old_params || {})} → 新 ${JSON.stringify(r.new_params || {})}</div>`).join("")
+      : "暂无变更记录";
+  } catch (e) { box.innerHTML = '<span class="err">' + e.message + "</span>"; }
+}
+</script>
+</body>
+</html>

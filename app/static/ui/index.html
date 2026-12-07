@@ -3,17 +3,73 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>售后中枢</title>
-<link rel="stylesheet" href="style.css?v=20261204f">
+<title>玩具品牌 · 售后系统入口</title>
+<link rel="stylesheet" href="style.css?v=20261208a">
+<style>
+  body{background:#f5f6f8;font-family:system-ui,"Microsoft YaHei",sans-serif}
+  .wrap{max-width:1080px;margin:0 auto;padding:48px 20px}
+  h1{font-size:22px;margin:0 0 6px}
+  .sub{color:#777;font-size:13px;margin-bottom:28px}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px}
+  .card{background:#fff;border:1px solid #e6e8eb;border-radius:12px;padding:18px}
+  .card h2{font-size:16px;margin:0 0 6px}
+  .card p{color:#666;font-size:13px;margin:6px 0 14px;line-height:1.6}
+  .card a{display:inline-block;background:#4b7bec;color:#fff;text-decoration:none;padding:8px 16px;border-radius:8px;font-size:13px}
+  .card.buyer a{background:#1a7f37}
+  .card.admin a{background:#7048e8}
+  .card.fin a{background:#e08b00}
+  .card.risk a{background:#c0392b}
+  .acct{font-family:ui-monospace,Menlo,monospace;font-size:12px;color:#888;margin-top:10px}
+</style>
 </head>
 <body>
-<div class="container">
-  <div class="auth-wrap">
-  <div class="card text-center">
-    <div class="loading"><span class="spinner"></span>正在进入售后中枢…</div>
-  </div>
+<div class="wrap">
+  <h1>玩具品牌 · 售后工单系统</h1>
+  <div class="sub">选择你的身份进入对应工作台（演示环境，填用户名即可登录）</div>
+
+  <div class="grid">
+    <div class="card buyer">
+      <h2>① 买家端</h2>
+      <p>查订单、提交售后、补证据、申诉、填退货单号。</p>
+      <a href="orders.html">进入买家端</a>
+      <div class="acct">账号：buyer_0001 ~ buyer_1000</div>
+    </div>
+
+    <div class="card">
+      <h2>② 客服工作台</h2>
+      <p>待办队列、领单、看卷宗、额度内同意/驳回、超限自动转主管。</p>
+      <a href="cs.html">进入客服台</a>
+      <div class="acct">账号：cs_01 ~ cs_20</div>
+    </div>
+
+    <div class="card admin">
+      <h2>③ 主管复核台</h2>
+      <p>待主管裁决、高危清单、超额审批、标记待专家。</p>
+      <a href="expert.html">进入主管台</a>
+      <div class="acct">账号：admin_01 / admin_02</div>
+    </div>
+
+    <div class="card fin">
+      <h2>④ 财务对账台</h2>
+      <p>资金流水、对账差异、悬单重试、人工关单。</p>
+      <a href="finance.html">进入财务台</a>
+      <div class="acct">账号：fin_01</div>
+    </div>
+
+    <div class="card risk">
+      <h2>⑤ 风控台</h2>
+      <p>风险看板、买家画像、黑名单、规则阈值与变更历史。</p>
+      <a href="risk.html">进入风控台</a>
+      <div class="acct">账号：risk_01</div>
+    </div>
+
+    <div class="card">
+      <h2>⑥ 运营台（主管/风控）</h2>
+      <p>熔断等级、全量风控、对账、规则变更历史。</p>
+      <a href="ops.html">进入运营台</a>
+      <div class="acct">账号：admin_01 / risk_01</div>
+    </div>
   </div>
 </div>
-<script>location.replace("orders.html");</script>
 </body>
 </html>
