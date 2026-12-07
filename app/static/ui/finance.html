@@ -137,8 +137,7 @@ async function closeTicket(id) {
       document.getElementById("who").textContent = (s.name || "账号") + "（已登录）";
       document.getElementById("loginPanel").style.display = "none";
       document.getElementById("main").style.display = "block";
-      if (typeof loadAll === "function") loadAll();
-      if (typeof loadDash === "function") { loadAll ? loadAll() : loadDash(); }
+      loadAll();
     }
   } catch (e) {}
 })();
