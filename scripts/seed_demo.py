@@ -11,14 +11,15 @@
 """
 import argparse
 import contextlib
+import os
 import sys
 from datetime import UTC, datetime, timedelta
 
 import httpx
 import redis
 
-API = "http://127.0.0.1:8000/api/v1"
-MOCK = "http://127.0.0.1:8001"
+API = os.environ.get("API_BASE", "http://127.0.0.1:8000/api/v1")
+MOCK = os.environ.get("MOCK_BASE", "http://127.0.0.1:8001")
 
 DEMO_ORDERS = [
     # order_id, buyer, status, paid, sku_id, sku_name, 天数前下单, 天数前签收(None=未签收), fulfillment
@@ -101,7 +102,7 @@ def _clear_rate_limit(r: "redis.Redis", buyer_id: str) -> None:
 def seed_tickets(client: httpx.Client) -> None:
     tokens = {"buyer_1": _token(client, "buyer_1"), "buyer_2": _token(client, "buyer_2")}
     try:
-        rdb = redis.Redis.from_url("redis://127.0.0.1:6379/0", decode_responses=True)
+        rdb = redis.Redis.from_url(os.environ.get("REDIS_URL", "redis://127.0.0.1:6379/0"), decode_responses=True)
         rdb.ping()
     except Exception:
         rdb = None
