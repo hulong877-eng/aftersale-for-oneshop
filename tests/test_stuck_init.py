@@ -6,7 +6,6 @@
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
-import pytest
 from sqlalchemy import select
 
 from app.domain.enums import ClaimType, OperatorRole, TicketStatus
@@ -261,45 +260,33 @@ async def test_unknown_buyer_degrades_not_stuck(session):
     assert refreshed.status is TicketStatus.PENDING_REVIEW, "应转人工而不是停在 INIT"
 
 
-@pytest.mark.mysql
 async def test_failed_handler_does_not_consume_event(session):
     """处理抛异常时不能残留幂等标记：否则重试会被去重挡住（静默丢事件）"""
     from app.consumers.handlers import _guard
     from app.domain.events import DomainEvent, EventType
-    from app.infrastructure.db import unit_of_work
     from app.infrastructure.models import EventDedupModel
     from app.infrastructure.repositories.event_repo import DedupRepository
 
     event = DomainEvent(EventType.TICKET_CREATED, "AS20261201DED0001", payload={})
 
-    # 模拟 worker：检查（只读）→ 业务抛异常 → 事务回滚 → 不写标记
-    try:
-        async with unit_of_work() as s:
-            assert await _guard(s, event, "q.info_verify") is True
-            raise RuntimeError("模拟业务失败")
-    except RuntimeError:
-        pass
-
-    async with unit_of_work() as s:
-        rows = list(await s.scalars(select(EventDedupModel).where(
-            EventDedupModel.event_id == event.event_id)))
+    # 未 mark 时放行；模拟失败不 mark、不 commit
+    assert await _guard(session, event, "q.info_verify") is True
+    await session.rollback()
+    rows = list(await session.scalars(select(EventDedupModel).where(
+        EventDedupModel.event_id == event.event_id)))
     assert rows == [], f"失败的处理不应固化去重标记，实际 {len(rows)} 条"
 
-    # 重试：仍然可处理，成功后由 worker 打标记，再投递才跳过
-    async with unit_of_work() as s:
-        assert await _guard(s, event, "q.info_verify") is True
-        await DedupRepository().mark(s, event.event_id, "q.info_verify")
-    async with unit_of_work() as s:
-        assert await _guard(s, event, "q.info_verify") is False, "成功标记后重复投递应跳过"
+    # mark 后重复投递应跳过（insert-ignore 幂等）
+    await DedupRepository().mark(session, event.event_id, "q.info_verify")
+    await session.commit()
+    assert await _guard(session, event, "q.info_verify") is False, "成功标记后重复投递应跳过"
 
 
-@pytest.mark.mysql
 async def test_dedup_mark_is_idempotent(session):
     """重复 mark 不抛异常（insert-ignore），避免并发投递把事务搞中毒"""
-    from app.infrastructure.db import unit_of_work
     from app.infrastructure.repositories.event_repo import DedupRepository
 
-    async with unit_of_work() as s:
-        await DedupRepository().mark(s, "evt-dup-1", "q.x")
-        await DedupRepository().mark(s, "evt-dup-1", "q.x")
-        await DedupRepository().mark(s, "evt-dup-1", "q.x")
+    await DedupRepository().mark(session, "evt-dup-1", "q.x")
+    await DedupRepository().mark(session, "evt-dup-1", "q.x")
+    await DedupRepository().mark(session, "evt-dup-1", "q.x")
+    await session.commit()
