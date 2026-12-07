@@ -129,10 +129,6 @@ async function closeTicket(id) {
   try { await call(`/finance/tickets/${id}/close`, "POST"); await loadAll(); }
   catch (e) { document.getElementById("opErr").textContent = "关单失败：" + e.message; }
 }
-</script>
-</body>
-</html>
-
 (function restore() {
   try {
     const s = JSON.parse(localStorage.getItem(SKEY) || "null");
@@ -146,3 +142,6 @@ async function closeTicket(id) {
     }
   } catch (e) {}
 })();
+</script>
+</body>
+</html>

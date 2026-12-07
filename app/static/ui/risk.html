@@ -164,10 +164,6 @@ async function loadChanges() {
       : "暂无变更记录";
   } catch (e) { box.innerHTML = '<span class="err">' + e.message + "</span>"; }
 }
-</script>
-</body>
-</html>
-
 (function restore() {
   try {
     const s = JSON.parse(localStorage.getItem(SKEY) || "null");
@@ -181,3 +177,6 @@ async function loadChanges() {
     }
   } catch (e) {}
 })();
+</script>
+</body>
+</html>
