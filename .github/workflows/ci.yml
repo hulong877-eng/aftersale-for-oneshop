@@ -58,3 +58,34 @@ jobs:
           alembic upgrade head
       - name: Migration smoke
         run: python scripts/migration_smoke.py
+
+  mysql-test:
+    # 真 MySQL 上跑关键业务集成用例：状态机并发/幂等/回调收敛（SQLite 测不到行锁/事务隔离/JSON/索引）
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: aftersale
+          MYSQL_USER: aftersale
+          MYSQL_PASSWORD: aftersale
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd "mysqladmin ping -h 127.0.0.1 -uroot -proot"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
+    env:
+      TEST_DB_URL: mysql+asyncmy://aftersale:aftersale@127.0.0.1:3306/aftersale?charset=utf8mb4
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install
+        run: pip install -e ".[dev]"
+      - name: MySQL integration tests
+        run: pytest tests/test_fund_service.py tests/test_fund_retry.py tests/test_review_service.py -q

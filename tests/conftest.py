@@ -1,5 +1,6 @@
 """测试夹具：SQLite 临时库 + 依赖覆盖 + 测试客户端"""
 import contextlib
+import os
 
 import pytest
 import pytest_asyncio
@@ -30,11 +31,21 @@ def _fake_redis_singleton():
 
 @pytest_asyncio.fixture
 async def session_factory(tmp_path):
-    """每测试独立临时库文件：与测试事件循环同生命周期，避免跨循环连接问题"""
-    db_file = tmp_path / "test.db"
-    engine = create_async_engine(f"sqlite+aiosqlite:///{db_file}")
-    async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
+    """每测试独立临时库文件；设置 TEST_DB_URL 时改用外部库（MySQL CI 集成测试）。
+
+    MySQL 分支按「每测试 drop_all+create_all」隔离，覆盖 SQLite 测不到的事务/锁/JSON/索引差异。
+    """
+    test_db = os.environ.get("TEST_DB_URL")
+    if test_db:
+        engine = create_async_engine(test_db)
+        async with engine.begin() as conn:
+            await conn.run_sync(Base.metadata.drop_all)
+            await conn.run_sync(Base.metadata.create_all)
+    else:
+        db_file = tmp_path / "test.db"
+        engine = create_async_engine(f"sqlite+aiosqlite:///{db_file}")
+        async with engine.begin() as conn:
+            await conn.run_sync(Base.metadata.create_all)
     factory = async_sessionmaker(engine, expire_on_commit=False)
     yield factory
     with contextlib.suppress(RuntimeError):  # 事件循环已关闭：连接已随之释放
