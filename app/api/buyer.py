@@ -3,6 +3,7 @@ from decimal import Decimal
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query, Request
+from fastapi.responses import FileResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import (
@@ -316,3 +317,37 @@ async def submit_return_shipment(
     )
     await session.commit()
     return Ok(data={"ticket_id": ticket.ticket_id, "status": ticket.status.value})
+
+
+@router.post("/evidence/upload", response_model=Ok)
+async def upload_evidence(
+    request: Request,
+    user: Annotated[Actor, Depends(_buyer_only)],
+) -> Ok:
+    """买家上传证据图片（原始字节体，Content-Type=图片类型）：落盘 + 内容哈希去重。
+
+    前端用 fetch(body: File) 直接发原始字节，不依赖 python-multipart。
+    """
+    from app.modules.evidence.upload import save_image
+
+    content = await request.body()
+    content_type = request.headers.get("content-type", "")
+    meta = save_image(content, content_type)
+    base = str(request.base_url).rstrip("/")
+    url = f"{base}/api/v1/buyer/evidence/file/{meta['content_hash']}"
+    return Ok(data={"url": url, "content_hash": meta["content_hash"], "bytes": len(content)})
+
+
+@router.get("/evidence/file/{content_hash}")
+async def get_evidence_file(
+    content_hash: str,
+    user: Annotated[Actor, Depends(_buyer_only)],
+) -> FileResponse:
+    """读取证据图片（鉴权访问，不公开静态目录）。"""
+    from app.domain.exceptions import BusinessRuleViolation
+    from app.modules.evidence.upload import resolve_path
+
+    path = resolve_path(content_hash)
+    if path is None or not path.exists():
+        raise BusinessRuleViolation("图片不存在")
+    return FileResponse(path)

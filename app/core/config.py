@@ -92,6 +92,9 @@ class Settings(BaseSettings):
     retention_outbox_days: int = 7
     retention_agent_step_days: int = 30
     upstream_base_url: str = "http://127.0.0.1:8001"  # Mock 订单/用户/资金/通知服务
+    # 证据图片上传（单服务器落本地磁盘；生产可换对象存储，接口不变）
+    upload_dir: str = "uploads"  # 相对工作目录的落盘根目录
+    upload_max_mb: int = 5  # 单张图片大小上限
     # 分诊路由模式：enforce=按路由执行（LLM 只服务复杂单）；shadow=只记录路由，仍走旧 LLM 单步
     route_mode: str = "enforce"
     archive_after_days: int = 90  # 已关闭工单归档阈值（冷热分离）

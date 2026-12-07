@@ -72,7 +72,7 @@
           <div class="row mb6">
             <select class="evType w110"><option>TEXT</option><option>IMAGE</option><option>CHAT</option><option>OTHER</option></select>
             <input class="evContent w330" placeholder="证据内容">
-            <input class="evUrls w290" placeholder="图片 URL（IMAGE 类型）">
+            <input type="file" class="evFile" accept="image/png,image/jpeg,image/webp" multiple>
           </div>
         </div>
         <button class="ghost small" onclick="addEvidenceRow()">+ 增加证据</button>
@@ -174,7 +174,22 @@ function nextStep() {
 }
 function prevStep() { if (STEP > 1) setStep(STEP - 1); }
 
-function submitApply() {
+async function uploadEvidenceFiles(files) {
+  const urls = [];
+  for (const f of files) {
+    const resp = await fetch(API_BASE + "/buyer/evidence/upload", {
+      method: "POST",
+      headers: { "Authorization": `Bearer ${TOKEN}`, "Content-Type": f.type || "application/octet-stream" },
+      body: f,
+    });
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok) throw new Error((data && data.message) || "上传失败");
+    urls.push((data.data || data).url);
+  }
+  return urls;
+}
+
+async function submitApply() {
   const btn = document.getElementById("submitBtn");
   if (btn.disabled) return;
   const type = document.getElementById("afterSaleType").value;
@@ -182,11 +197,21 @@ function submitApply() {
   const reason = document.getElementById("reasonCode").value;
   const amount = parseFloat(document.getElementById("refundAmount").value);
   const description = document.getElementById("description").value.trim();
-  const evidence = [...document.querySelectorAll("#evidenceRows .row")].map((r) => ({
-    type: r.querySelector(".evType").value,
-    content: r.querySelector(".evContent").value.trim(),
-    file_urls: r.querySelector(".evUrls").value.trim() ? [r.querySelector(".evUrls").value.trim()] : [],
-  })).filter((e) => e.content || e.file_urls.length);
+
+  // 先上传图片，拿到内容寻址 URL 再提交工单
+  const evidence = [];
+  for (const r of document.querySelectorAll("#evidenceRows .row")) {
+    const eType = r.querySelector(".evType").value;
+    const content = r.querySelector(".evContent").value.trim();
+    const files = r.querySelector(".evFile") ? [...r.querySelector(".evFile").files] : [];
+    let file_urls = [];
+    if (files.length) {
+      btn.disabled = true;
+      try { file_urls = await uploadEvidenceFiles(files); }
+      catch (e) { btn.disabled = false; return toast("图片上传失败：" + e.message, true); }
+    }
+    if (content || file_urls.length) evidence.push({ type: eType, content, file_urls });
+  }
 
   if (!(amount > 0)) return toast("请填写退款金额", true);
   if (!description) return toast("请填写问题描述", true);
