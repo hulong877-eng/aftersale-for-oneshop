@@ -160,97 +160,122 @@ async def get_ticket(
     session: Annotated[AsyncSession, Depends(get_session)],
     publisher: Annotated[EventPublisher, Depends(get_publisher)],
 ) -> Ok:
-    # 读缓存（Cache Aside）：命中直接返回，miss 回库回填（docs 高并发章节读并发优化）
-    from app.infrastructure.cache import get_ticket_cache
+    # 读缓存（Cache Aside + 穿透/击穿/雪崩三防）：命中直接返回，miss 回库回填
+    import asyncio
+
+    from app.domain.exceptions import TicketNotFoundException
+    from app.infrastructure.cache import TicketDetailCache, get_ticket_cache
 
     cache = get_ticket_cache()
     cached = await cache.get(user.user_id, ticket_id)  # key 带主体：越权结构上不可能
     if cached is not None:
+        if TicketDetailCache.is_missing(cached):
+            raise TicketNotFoundException("工单不存在")
         return Ok(data=cached)
 
-    svc = TicketService(session, publisher)
-    ticket = await svc.get_for_buyer(ticket_id, user)
-    evidences = [
-        {
-            "seq_no": e.seq_no,
-            "type": e.type,
-            "content": e.content,
-            "file_urls": e.file_urls or [],
-            "created_by": e.created_by,
-            "created_at": e.created_at.isoformat(),
+    # 击穿防护：miss 时抢重建锁，只有抢到的请求回源，其余短暂等待后重读缓存
+    lock_token = await cache.acquire_rebuild_lock(user.user_id, ticket_id)
+    if lock_token is None:
+        for _ in range(10):
+            await asyncio.sleep(0.05)
+            cached = await cache.get(user.user_id, ticket_id)
+            if cached is not None:
+                if TicketDetailCache.is_missing(cached):
+                    raise TicketNotFoundException("工单不存在")
+                return Ok(data=cached)
+
+    try:
+        svc = TicketService(session, publisher)
+        try:
+            ticket = await svc.get_for_buyer(ticket_id, user)
+        except TicketNotFoundException:
+            # 穿透防护：查无此单写入短 TTL 负缓存
+            await cache.put_missing(user.user_id, ticket_id)
+            raise
+        evidences = [
+            {
+                "seq_no": e.seq_no,
+                "type": e.type,
+                "content": e.content,
+                "file_urls": e.file_urls or [],
+                "created_by": e.created_by,
+                "created_at": e.created_at.isoformat(),
+            }
+            for e in await svc.list_evidence(ticket_id)
+        ]
+        req = await AfterSaleRequestRepository().get(session, ticket_id)
+        payload = {
+            "ticket_id": ticket.ticket_id,
+            "buyer_id": ticket.buyer_id,
+            "apply_no": ticket.apply_no,
+            "order_id": ticket.order_id,
+            "claim_type": ClaimType(ticket.claim_type),
+            "claim_amount": Decimal(str(ticket.claim_amount)),
+            "approve_amount": Decimal(str(ticket.approve_amount)),
+            "status": TicketStatus(ticket.status),
+            "risk_level": RiskLevel(ticket.risk_level),
+            "appeal_count": ticket.appeal_count,
+            # 用户诉求区
+            "subject": ticket.subject,
+            "user_description": ticket.user_description,
+            "expect_solution": ticket.expect_solution.value if ticket.expect_solution else None,
+            "user_want_amount": (
+                Decimal(str(ticket.user_want_amount)) if ticket.user_want_amount is not None else None
+            ),
+            # 商品&物流（系统快照采信）
+            "sku_id": ticket.sku_id,
+            "sku_name": ticket.sku_name,
+            "sign_time": ticket.sign_time.isoformat() if ticket.sign_time else None,
+            "logistics_no": ticket.logistics_no,
+            "is_manual_logistics": ticket.is_manual_logistics,
+            # 裁决方案区（对用户展示）
+            "verdict_solution": ticket.verdict_solution.value if ticket.verdict_solution else None,
+            "verdict_note": ticket.verdict_note,
+            "freight_bear": ticket.freight_bear,
+            # 分诊 + 履约执行区（用户可见的进度依据，避免详情只有状态没有原因）
+            "route": ticket.route,
+            "route_reason": ticket.route_reason,
+            "fund_flow_id": ticket.fund_flow_id,
+            "final_close_reason": ticket.final_close_reason,
+            "closed_at": ticket.closed_at.isoformat() if ticket.closed_at else None,
+            # 售后申请区（结构化入口：类型/收货状态/原因分组/退货方案）
+            "after_sale": (
+                {
+                    "type": req.after_sale_type.value,
+                    "goods_received": req.goods_received,
+                    "reason": req.reason.value,
+                    "reason_label": req.reason_label,
+                    "fault_party": req.fault_party.value,
+                    "refund_amount": str(req.refund_amount),
+                    "return_quantity": req.return_quantity,
+                    "refund_channel": req.refund_channel,
+                    "shipping": req.shipment_payload(),
+                }
+                if req is not None
+                else None
+            ),
+            # 退货履约（仅退货退款）：寄回单号 / 签收核验结果
+            "return_shipment": (
+                {
+                    "status": ret.status,
+                    "carrier": ret.carrier,
+                    "tracking_no": ret.tracking_no,
+                    "submitted_at": ret.submitted_at.isoformat() if ret.submitted_at else None,
+                    "received_at": ret.received_at.isoformat() if ret.received_at else None,
+                    "check_note": ret.check_note,
+                }
+                if (ret := await ReturnService(session).get(ticket_id, ticket.appeal_count or 0))
+                else None
+            ),
+            "created_at": ticket.created_at.isoformat(),
+            "updated_at": ticket.updated_at.isoformat(),
+            "evidences": evidences,
         }
-        for e in await svc.list_evidence(ticket_id)
-    ]
-    req = await AfterSaleRequestRepository().get(session, ticket_id)
-    payload = {
-        "ticket_id": ticket.ticket_id,
-        "buyer_id": ticket.buyer_id,
-        "apply_no": ticket.apply_no,
-        "order_id": ticket.order_id,
-        "claim_type": ClaimType(ticket.claim_type),
-        "claim_amount": Decimal(str(ticket.claim_amount)),
-        "approve_amount": Decimal(str(ticket.approve_amount)),
-        "status": TicketStatus(ticket.status),
-        "risk_level": RiskLevel(ticket.risk_level),
-        "appeal_count": ticket.appeal_count,
-        # 用户诉求区
-        "subject": ticket.subject,
-        "user_description": ticket.user_description,
-        "expect_solution": ticket.expect_solution.value if ticket.expect_solution else None,
-        "user_want_amount": (
-            Decimal(str(ticket.user_want_amount)) if ticket.user_want_amount is not None else None
-        ),
-        # 商品&物流（系统快照采信）
-        "sku_id": ticket.sku_id,
-        "sku_name": ticket.sku_name,
-        "sign_time": ticket.sign_time.isoformat() if ticket.sign_time else None,
-        "logistics_no": ticket.logistics_no,
-        "is_manual_logistics": ticket.is_manual_logistics,
-        # 裁决方案区（对用户展示）
-        "verdict_solution": ticket.verdict_solution.value if ticket.verdict_solution else None,
-        "verdict_note": ticket.verdict_note,
-        "freight_bear": ticket.freight_bear,
-        # 分诊 + 履约执行区（用户可见的进度依据，避免详情只有状态没有原因）
-        "route": ticket.route,
-        "route_reason": ticket.route_reason,
-        "fund_flow_id": ticket.fund_flow_id,
-        "final_close_reason": ticket.final_close_reason,
-        "closed_at": ticket.closed_at.isoformat() if ticket.closed_at else None,
-        # 售后申请区（结构化入口：类型/收货状态/原因分组/退货方案）
-        "after_sale": (
-            {
-                "type": req.after_sale_type.value,
-                "goods_received": req.goods_received,
-                "reason": req.reason.value,
-                "reason_label": req.reason_label,
-                "fault_party": req.fault_party.value,
-                "refund_amount": str(req.refund_amount),
-                "return_quantity": req.return_quantity,
-                "refund_channel": req.refund_channel,
-                "shipping": req.shipment_payload(),
-            }
-            if req is not None
-            else None
-        ),
-        # 退货履约（仅退货退款）：寄回单号 / 签收核验结果
-        "return_shipment": (
-            {
-                "status": ret.status,
-                "carrier": ret.carrier,
-                "tracking_no": ret.tracking_no,
-                "submitted_at": ret.submitted_at.isoformat() if ret.submitted_at else None,
-                "received_at": ret.received_at.isoformat() if ret.received_at else None,
-                "check_note": ret.check_note,
-            }
-            if (ret := await ReturnService(session).get(ticket_id, ticket.appeal_count or 0))
-            else None
-        ),
-        "created_at": ticket.created_at.isoformat(),
-        "updated_at": ticket.updated_at.isoformat(),
-        "evidences": evidences,
-    }
-    await cache.put(user.user_id, ticket_id, payload)
-    return Ok(data=payload)
+        await cache.put(user.user_id, ticket_id, payload)
+        return Ok(data=payload)
+    finally:
+        if lock_token is not None:
+            await cache.release_rebuild_lock(user.user_id, ticket_id, lock_token)
 
 
 @router.get("/tickets/{ticket_id}/evidences", response_model=Ok)

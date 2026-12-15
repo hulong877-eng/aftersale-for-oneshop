@@ -3,7 +3,9 @@
 - 默认值来自 Settings（首次读取自动落库），可经 API 覆盖阈值/开关，无需发版
 - 进程内缓存 10 秒，避免每工单读库；更新即失效
 """
+import asyncio
 import logging
+import random
 import time
 
 from sqlalchemy import select
@@ -19,6 +21,19 @@ _CACHE_TTL = 10.0
 _cache: dict | None = None
 _cache_ts: float = 0.0
 _cache_version: str = "0"
+_cache_ttl_value: float = _CACHE_TTL
+# 击穿防护：进程内单飞锁（按事件循环惰性创建，避免跨 loop 复用的坑）
+_rebuild_lock: asyncio.Lock | None = None
+_rebuild_lock_loop: asyncio.AbstractEventLoop | None = None
+
+
+def _get_rebuild_lock() -> asyncio.Lock:
+    global _rebuild_lock, _rebuild_lock_loop
+    loop = asyncio.get_running_loop()
+    if _rebuild_lock is None or _rebuild_lock_loop is not loop:
+        _rebuild_lock = asyncio.Lock()
+        _rebuild_lock_loop = loop
+    return _rebuild_lock
 _CONFIG_VERSION_KEY = "config:version:risk"
 # 资损红线不可关闭：开关只影响提示/软规则，不影响 PayoutGuard
 _IMMUTABLE_ENABLED = {"R2_OVER_PAID", "R3_BLACKLIST"}
@@ -42,7 +57,7 @@ def default_rules() -> dict[str, dict]:
 class RiskRuleRepository:
     async def get_effective(self, session: AsyncSession) -> dict[str, dict]:
         """code → {name, enabled, params}；默认规则 + DB 覆盖合并（缓存 10s）"""
-        global _cache, _cache_ts, _cache_version
+        global _cache, _cache_ts, _cache_version, _cache_ttl_value
         from app.infrastructure.redis_store import get_redis_store
 
         try:
@@ -53,21 +68,31 @@ class RiskRuleRepository:
         if (
             _cache is not None
             and _cache_version == version
-            and now - _cache_ts < _CACHE_TTL
+            and now - _cache_ts < _cache_ttl_value
         ):
             return _cache
-        rules = default_rules()
-        rows = list(await session.scalars(select(RiskRuleConfigModel)))
-        for row in rows:
-            if row.rule_code in rules:
-                rules[row.rule_code]["enabled"] = bool(row.enabled)
-                rules[row.rule_code]["name"] = row.name or rules[row.rule_code]["name"]
-                if row.params:
-                    rules[row.rule_code]["params"] = {**rules[row.rule_code]["params"], **row.params}
-        _cache = rules
-        _cache_ts = now
-        _cache_version = version
-        return rules
+        # 击穿防护：进程内单飞，并发 miss 只让一个请求回源，其余等回填后直接读缓存
+        async with _get_rebuild_lock():
+            now = time.monotonic()
+            if (
+                _cache is not None
+                and _cache_version == version
+                and now - _cache_ts < _cache_ttl_value
+            ):
+                return _cache
+            rules = default_rules()
+            rows = list(await session.scalars(select(RiskRuleConfigModel)))
+            for row in rows:
+                if row.rule_code in rules:
+                    rules[row.rule_code]["enabled"] = bool(row.enabled)
+                    rules[row.rule_code]["name"] = row.name or rules[row.rule_code]["name"]
+                    if row.params:
+                        rules[row.rule_code]["params"] = {**rules[row.rule_code]["params"], **row.params}
+            _cache = rules
+            _cache_ts = now
+            _cache_version = version
+            _cache_ttl_value = _CACHE_TTL + random.uniform(0, 2.0)  # 雪崩防护：TTL 抖动
+            return rules
 
     async def upsert(
         self,
@@ -108,7 +133,8 @@ class RiskRuleRepository:
 
     @staticmethod
     def clear_cache() -> None:
-        global _cache, _cache_ts, _cache_version
+        global _cache, _cache_ts, _cache_version, _cache_ttl_value
         _cache = None
         _cache_ts = 0.0
         _cache_version = "0"
+        _cache_ttl_value = _CACHE_TTL

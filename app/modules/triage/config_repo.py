@@ -1,6 +1,8 @@
 """分诊路由配置：阈值/权重/高危词/模式（enforce|shadow），默认值来自代码，可 DB 覆盖"""
 
+import asyncio
 import logging
+import random
 import time
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -14,6 +16,18 @@ _CACHE_TTL = 10.0
 _cache: dict | None = None
 _cache_ts: float = 0.0
 _cache_version: str = "0"
+_cache_ttl_value: float = _CACHE_TTL
+_rebuild_lock: asyncio.Lock | None = None
+_rebuild_lock_loop: asyncio.AbstractEventLoop | None = None
+
+
+def _get_rebuild_lock() -> asyncio.Lock:
+    global _rebuild_lock, _rebuild_lock_loop
+    loop = asyncio.get_running_loop()
+    if _rebuild_lock is None or _rebuild_lock_loop is not loop:
+        _rebuild_lock = asyncio.Lock()
+        _rebuild_lock_loop = loop
+    return _rebuild_lock
 _CONFIG_VERSION_KEY = "config:version:route"
 
 
@@ -45,7 +59,7 @@ def default_params() -> dict:
 
 class RouteConfigRepository:
     async def get(self, session: AsyncSession) -> dict:
-        global _cache, _cache_ts, _cache_version
+        global _cache, _cache_ts, _cache_version, _cache_ttl_value
         from app.infrastructure.redis_store import get_redis_store
 
         try:
@@ -56,17 +70,27 @@ class RouteConfigRepository:
         if (
             _cache is not None
             and _cache_version == version
-            and now - _cache_ts < _CACHE_TTL
+            and now - _cache_ts < _cache_ttl_value
         ):
             return _cache
-        params = default_params()
-        row = await session.get(RouteConfigModel, "route")
-        if row and row.params:
-            params = {**params, **row.params}
-        _cache = params
-        _cache_ts = now
-        _cache_version = version
-        return params
+        # 击穿防护：进程内单飞，并发 miss 只让一个请求回源
+        async with _get_rebuild_lock():
+            now = time.monotonic()
+            if (
+                _cache is not None
+                and _cache_version == version
+                and now - _cache_ts < _cache_ttl_value
+            ):
+                return _cache
+            params = default_params()
+            row = await session.get(RouteConfigModel, "route")
+            if row and row.params:
+                params = {**params, **row.params}
+            _cache = params
+            _cache_ts = now
+            _cache_version = version
+            _cache_ttl_value = _CACHE_TTL + random.uniform(0, 2.0)  # 雪崩防护：TTL 抖动
+            return params
 
     async def upsert(self, session: AsyncSession, params: dict) -> dict:
         row = await session.get(RouteConfigModel, "route")
@@ -87,7 +111,8 @@ class RouteConfigRepository:
 
     @staticmethod
     def clear_cache() -> None:
-        global _cache, _cache_ts, _cache_version
+        global _cache, _cache_ts, _cache_version, _cache_ttl_value
         _cache = None
         _cache_ts = 0.0
         _cache_version = "0"
+        _cache_ttl_value = _CACHE_TTL
